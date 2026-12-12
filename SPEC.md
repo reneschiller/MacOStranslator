@@ -20,8 +20,8 @@ A lightweight, fully offline translator app for macOS. It uses Apple's built-in 
 7. Runs as a **menu bar app**: an icon next to the clock in the macOS menu bar, no Dock icon, no app window until invoked. The menu bar menu offers: Open Translator, Preferences, Launch at Login (toggle), Quit.
 
 **Should have**
-7. Target box auto-selects the translation so Cmd+V pastes it immediately.
-8. History of recent translations (last 20, in-app only, no cloud).
+8. Target box auto-selects the translation so Cmd+V pastes it immediately.
+9. History of recent translations (last 20, in-app only, no cloud).
 
 **Out of scope for v1**
 - No online translation services, no cloud sync, no iOS version, no document/file translation.
@@ -97,7 +97,7 @@ Layout modeled on DeepL / Google Translate:
 - **Translation:** Apple's `Translation` framework. `TranslationSession.Configuration(source:target:)` with `source: nil` auto-detects the source language. `LanguageAvailability.status(for:to:)` checks whether a language pair is ready; if the on-device model is missing, the framework offers the system download sheet.
 - **Language detection:** the Translation session's auto-detect, backed by `NaturalLanguage` (`NLLanguageRecognizer`) as fallback for display purposes.
 - **Global shortcut:** `CGEventTap` (keyboard event tap) detects the double-press trigger system-wide: two presses of the recorded chord within a 500 ms window. The first press always passes through (the user's normal copy still works); the second is swallowed and fires the trigger. Requires the **Accessibility** permission.
-- **Capturing selected text:** on trigger, the app programmatically posts one Cmd+C key event to copy the current selection, reads `NSPasteboard`, then restores the previous clipboard content. This is how DeepL's own capture works.
+- **Capturing selected text:** no simulated key events in v1. The user's own first chord press performs the copy (or cut); the app detects the new clipboard content via `NSPasteboard` change counts and reads it. If the change count did not move, nothing was selected and the trigger is silently ignored.
 - **Clipboard:** `NSPasteboard` with change-count tracking; never log or store clipboard contents beyond the history feature.
 - **App shape:** menu bar app: `LSUIElement = true` in Info.plist (no Dock icon, no main menu bar of its own) plus a status item next to the clock, built with SwiftUI `MenuBarExtra` (or `NSStatusItem` if the menu needs features `MenuBarExtra` lacks). SwiftUI `Window` + `Settings` scenes for the translator window and preferences.
 - **Persistence:** `UserDefaults` / `AppStorage` for preferences; SwiftData for history (should-have).
@@ -118,7 +118,7 @@ Layout modeled on DeepL / Google Translate:
 
 Each milestone is one small, testable task for the agentic loop. Do not start the next before the current one is reviewed and running.
 
-1. **M1 — Skeleton:** Xcode project (SwiftUI, macOS 15), menu bar app with an empty two-pane window, test target, and a GitHub Actions workflow that runs build + tests on every push. Builds with `xcodebuild` and runs.
+1. **M1 — Skeleton:** Xcode project named **MacOSTranslator** (SwiftUI, macOS 15), menu bar app with an empty two-pane window, test target, and a GitHub Actions workflow that runs build + tests on every push. Builds with `xcodebuild` and runs.
 2. **M2 — Manual translation:** source/target text panes, language dropdowns (hardcoded supported list), TranslationSession integration, auto-detect source, translate button.
 3. **M3 — Preferences:** Settings scene with target language, source mode, launch-at-login; persisted via AppStorage.
 4. **M4 — Global shortcut:** CGEventTap double-press detection with recordable chord (default double Cmd+C), 500 ms window, pass-through/swallow behavior, Accessibility permission flow with first-run explanation.
@@ -175,7 +175,7 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 
 1. Shortcut trigger brings the **main app window** to the front (no floating popup).
 2. Text-to-speech is **out of scope for v1**.
-3. App name: TBD (working title "Sprung").
+3. App name: **MacOS Translator** (matches the repo name `MacOStranslator`).
 4. The trigger is a recordable double-press chord, default double Cmd+C, 500 ms window (DeepL-like).
 5. If no text can be captured, the trigger is silently ignored.
 6. Destructive chords (double Cmd+X) are allowed and cut the text into the translator; preferences warn before saving them.
@@ -183,10 +183,10 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 
 ## 15. Setup Steps for the Owner (non-technical)
 
-1. Create a private GitHub repo (e.g. `offline-translator`) on github.com.
-2. In the repo, use "Add file > Create new file", name it `SPEC.md`, paste this spec in, commit.
+1. Private repo: https://github.com/reneschiller/MacOStranslator (created).
+2. `SPEC.md` committed in the repo (done). Keep this spec and the repo copy in sync: after every spec change here, update the repo file the same way (open it on GitHub, pencil icon "Edit this file", paste the current content, commit).
 3. One-time: have the coding agent sign into GitHub when it first asks (it needs push access).
-4. Open a fresh agent session in an empty folder where the project should live on your Mac, replace `YOUR-USERNAME` in the initial prompt below with your GitHub username, paste it, and let it work.
+4. Open a fresh agent session in an empty folder where the project should live on your Mac (e.g. `~/Developer`), paste the initial prompt below, and let it work.
 5. Download the release for the milestone, click through its checklist items, give plain-language feedback (screenshots for anything visual).
 6. From M2 on, always start a fresh session with the repeat prompt.
 
@@ -200,10 +200,10 @@ this project. Then:
 
 1. Create PROGRESS.md in the repo root: the milestone plan with M1 marked
    "in progress".
-2. Implement milestone M1 only: an Xcode project (SwiftUI, macOS 15
-   deployment target) for a menu bar app (LSUIElement, no Dock icon), with
-   an empty two-pane translator window, a test target, and a GitHub Actions
-   workflow that runs build + tests on every push.
+2. Implement milestone M1 only: an Xcode project named MacOSTranslator
+   (SwiftUI, macOS 15 deployment target) for a menu bar app (LSUIElement,
+   no Dock icon), with an empty two-pane translator window, a test target,
+   and a GitHub Actions workflow that runs build + tests on every push.
 3. Before you say you're done: build with xcodebuild and run the full test
    suite in Release configuration. Fix everything until green.
 4. Explain every change in plain, non-technical language: what you did,
