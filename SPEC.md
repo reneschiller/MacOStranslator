@@ -193,7 +193,7 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 **Initial prompt (first session, milestone M1):**
 
 ```text
-Clone the repo https://github.com/YOUR-USERNAME/offline-translator into the
+Clone the repo https://github.com/reneschiller/MacOStranslator into the
 current folder (sign into GitHub when asked), then read SPEC.md at the repo
 root. It is the complete product spec and the single source of truth for
 this project. Then:
