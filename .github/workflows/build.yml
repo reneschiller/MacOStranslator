@@ -1,0 +1,26 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Show available Xcode versions
+        run: sudo xcode-select --print-path && xcodebuild -version
+
+      - name: Build the app (Release)
+        run: |
+          xcodebuild -project MacOSTranslator.xcodeproj -scheme MacOSTranslator -configuration Release -destination 'platform=macOS' build
+
+      - name: Run the test suite (Release)
+        run: |
+          xcodebuild -project MacOSTranslator.xcodeproj -scheme MacOSTranslator -configuration Release -destination 'platform=macOS' test
