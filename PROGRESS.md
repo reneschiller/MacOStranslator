@@ -13,11 +13,74 @@ owner has accepted it.
 | M2 | Manual translation: panes, language dropdowns, TranslationSession, auto-detect, translate button | **Done — pending owner acceptance** |
 | M3 | Preferences: target language, source mode, launch at login | **Done — pending owner acceptance** |
 | M4 | Global shortcut: double-press detection, accessibility permission flow | **Done — pending owner acceptance** |
-| M5 | Text capture from clipboard on trigger | Not started |
+| M5 | Text capture from clipboard on trigger | **Done — pending owner acceptance** |
 | M6 | Polish: copy button, auto-select, swap, window position, error states | Not started |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | Not started |
 
-## Current milestone: M4 — Global shortcut
+## Current milestone: M5 — Text capture on trigger
+
+- Status: done, pending owner acceptance.
+- What was built: the trigger now actually captures text. When you press the
+  chord twice (default: Cmd+C twice) with text selected in any app, the app
+  reads what your first press copied, puts it into the translator window's
+  source box, detects the source language, and translates it immediately into
+  your preferred target language from Preferences. If nothing was selected (or
+  you are in a password field), the clipboard does not change — and then the
+  trigger is **silently ignored**: no window appears, no message is shown. A
+  single Cmd+C still copies normally and never opens the window.
+- How it works internally (for the record): the keyboard monitor now also
+  reports the chord's **first** press (which always passes through and performs
+  your copy). At that moment the app notes the clipboard's change counter. When
+  the second press fires the trigger, the app compares the counter: unchanged
+  → nothing was copied → do nothing; changed → read the new clipboard text.
+  The clipboard is wrapped behind a small protocol (`ClipboardCapturing`), so
+  the unit tests use a mock pasteboard and never touch the real one. The
+  captured text is handed to the translator window through a shared store
+  (`TriggeredTextStore`), so it works even when the window has to be opened
+  first; the window then fills its source box, resets its dropdowns to the
+  stored preferences (auto-detect / preferred target), and translates at once.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  77 tests green, including 13 new M5 tests: clipboard change detection,
+  "no change → no action", non-text/blank clipboard content ignored, the
+  capture consuming a change so a later trigger without a new copy is ignored,
+  the full trigger flow with and without a selection (monitor + detector +
+  mocked pasteboard end to end), the first-press hook firing exactly for chord
+  presses, and the view-model side (captured text lands in the source box and
+  translates exactly once into the preferred target, session dropdowns are
+  reset, fixed-source mode is honored, same-language fallback still applies,
+  and the store delivers/consumes the text).
+- Known issues:
+  - Real keyboard interception and the real clipboard are not covered by
+    automated tests (accepted per SPEC.md section 10) — the owner must test the
+    actual double Cmd+C in another app using the **release build** (`m5`
+    asset), not the Xcode debugger. After replacing the app, the Accessibility
+    permission may need to be granted again in System Settings.
+  - Ad-hoc signing: right-click the app → Open → Open once per new build.
+  - The result is not auto-selected for Cmd+V yet, and there is no copy button
+    yet — that is M6.
+  - Same M2/M3/M4 notes still apply (on-device model download on first
+    translation, launch-at-login registration ignored inside unit tests).
+- Owner should check next (using the `m5` release asset):
+  1. Download the `m5` release, unzip, right-click the app → Open → Open.
+     Grant Accessibility again if needed (System Settings › Privacy & Security ›
+     Accessibility) after replacing the app.
+  2. In any app (e.g. Notes or Safari), select some text and press Cmd+C twice
+     quickly: the first press copies as usual, the second is swallowed, and the
+     translator window comes to the front with the selected text in the left
+     box, the detected language under it, and the translation into your
+     preferred target language (German by default) on the right.
+  3. Press Cmd+C twice with **nothing selected** (or in a password field):
+     nothing must happen — no window, no message.
+  4. A single Cmd+C must still copy normally with no window appearing.
+  5. With the translator window already open, change its target dropdown to
+     e.g. Japanese, then trigger the shortcut on selected text: the window must
+     reset to your preferred target (German) and translate into it.
+  6. Double Cmd+X (if you recorded it as the chord) moves the selected text
+     into the translator (cut-to-translate).
+  7. On GitHub, open the Actions tab and confirm the build+test workflow ran
+     green on the push.
+
+## Previous milestone: M4 — Global shortcut
 
 - Status: done; four owner-reported bugs from acceptance testing fixed (see
   "Owner-reported fixes" below), pending owner re-acceptance.
@@ -84,8 +147,8 @@ owner has accepted it.
     the debugger). After replacing the app, the Accessibility permission may need
     to be granted again in System Settings.
   - Ad-hoc signing: right-click the app → Open → Open once per new build.
-  - The trigger currently only raises the translator window; clipboard capture
-    and auto-translation on trigger are M5.
+  - The trigger only raised the translator window at the time; clipboard
+    capture and auto-translation on trigger were added in M5 (see above).
   - Same M2/M3 notes still apply (on-device model download on first translation,
     launch-at-login registration ignored inside unit tests).
 - Owner should check next (re-test after the two fixes, using the replaced `m4` asset):
@@ -112,8 +175,9 @@ owner has accepted it.
      quickly: the first press copies as usual, the second is swallowed and the
      translator window comes to the front. A single Cmd+C must still copy
      normally with no window appearing.
-  4. Pressing Cmd+C twice with **nothing selected** currently still raises the
-     window (clipboard-change detection is M5).
+  4. Pressing Cmd+C twice with **nothing selected** used to still raise the
+     window at the time; M5 added clipboard-change detection so it is now
+     silently ignored (re-test in the M5 section above).
   5. Preferences… → Shortcut section shows "Double ⌘C"; click "Record…", press
      e.g. Cmd+Shift+S, and the label updates and persists after quitting and
      relaunching the app. Recording Cmd+X must show the cut warning first.
