@@ -19,9 +19,9 @@ owner has accepted it.
 
 ## Current milestone: M4 — Global shortcut
 
-- Status: done; two owner-reported bugs from acceptance testing fixed (see
+- Status: done; four owner-reported bugs from acceptance testing fixed (see
   "Owner-reported fixes" below), pending owner re-acceptance.
-- Owner-reported fixes (both within M4):
+- Owner-reported fixes (all within M4):
   1. **A closed window no longer reappears.** When the app is activated (shortcut
      trigger, menu bar click), only windows that are already on screen are raised;
      a window the user closed stays closed. The shortcut trigger and
@@ -32,8 +32,19 @@ owner has accepted it.
      and the label stayed "Double ⌘C". Now the recorded chord is delivered exactly
      once, shown in Preferences, saved, used by the global monitor, and still
      there after restarting the app. The **Cmd+X cut warning still appears** before
-     a destructive chord is saved. Six new unit tests cover record-and-apply
-     (58 tests green in total).
+     a destructive chord is saved.
+  3. **Keyboard-layout bug fixed (German QWERTZ: Y stayed Y).** Chords are now
+     stored and matched as the *character the key actually produces on the current
+     keyboard layout* — the recorder reads the event's real character
+     (`charactersIgnoringModifiers`), and the global keyboard hook translates the
+     pressed key through the current keyboard layout before matching. Pressing
+     Cmd+Y on QWERTZ now records and displays "⌘Y". Non-letter keys (e.g. function
+     keys) fall back to a readable label like "Key 99".
+  4. **Record-apply chain verified end-to-end.** New unit tests prove that after
+     recording a new chord: the OLD chord no longer triggers, the NEW chord
+     does, the change survives an app reload, and the trigger callback fires
+     exactly once per double press — through the same preference-observation
+     wiring the app uses (63 tests green in total).
 - What was built: the app now watches the keyboard system-wide and reacts to a
   **double-press of a chord** (default: Cmd+C twice within 500 ms, like DeepL):
   - The **first press always goes through normally** (your usual copy/cut still
@@ -56,13 +67,15 @@ owner has accepted it.
   check and the recorder live behind thin wrappers so tests never touch the
   real system hooks.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  58 tests green, including the M4 tests: first press passes through, second
-  press inside/outside/at the edge of the 500 ms window, non-matching keys don't
-  disturb the timing, state resets after a trigger, chord matching (plain C and
-  Cmd+X do not match Cmd+C), chord re-recording, chord defaults/persistence,
-  the destructive-chord flag, and the record-and-apply flow (recorded chord is
-  delivered exactly once, persisted across reload, and used by the detector;
-  recorded Cmd+X is flagged for the warning).
+  63 tests green. M4 coverage: first press passes through, second press
+  inside/outside/at the edge of the 500 ms window, non-matching keys don't
+  disturb the timing, state resets after a trigger, chord matching by character
+  (plain C and Cmd+X do not match Cmd+C), layout-correct recording (QWERTZ
+  Cmd+Y records "Y"; lowercase matches uppercase; special keys get fallback
+  labels), chord defaults/persistence, the destructive-chord flag, the
+  record-and-apply chain through the same sink the app uses (old chord inert,
+  new chord triggers, survives reload, trigger callback fires once), and the
+  built app launches and stays running.
 - Known issues:
   - Real keyboard interception is not covered by automated tests (accepted per
     SPEC.md section 10) — the owner must test the actual double Cmd+C in another
@@ -85,8 +98,11 @@ owner has accepted it.
   3. **Recorder applies:** Preferences… → Shortcut shows "Double ⌘C"; click
      "Record…", press e.g. Cmd+Shift+S → the label changes to "Double ⇧⌘S"
      immediately. Quit and relaunch the app → Preferences still shows ⇧⌘S and
-     double ⇧⌘S triggers the translator. Recording Cmd+X must still show the
-     cut warning before saving.
+     double ⇧⌘S triggers the translator, while double Cmd+C no longer does.
+     Recording Cmd+X must still show the cut warning before saving.
+  4. **German layout:** with a German QWERTZ layout active, click "Record…" and
+     press Cmd+Y → the label must show "Double ⌘Y" (not ⌘Z), and double Cmd+Y
+     must trigger the translator.
   2. On first launch, the explanation dialog about Accessibility access appears;
      click "Open System Settings" and add MacOSTranslator under
      Privacy & Security › Accessibility (you may need to remove and re-add it
