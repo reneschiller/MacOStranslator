@@ -29,26 +29,34 @@ struct TranslatorView: View {
                     .background(.orange, in: .rect(cornerRadius: 6))
             }
 
+            // M6 acceptance: symmetric top bar. Both sides are equally
+            // flexible and the Auto button occupies a fixed-width slot that is
+            // always reserved (invisible in auto-detect mode), so the swap
+            // button stays visually centered no matter what.
             HStack(spacing: 12) {
-                Picker("Source language", selection: $viewModel.sourceLanguage) {
-                    Text("Detect language").tag(SupportedLanguage?.none)
-                    ForEach(SupportedLanguage.all) { language in
-                        Text(language.name).tag(SupportedLanguage?.some(language))
+                HStack(spacing: 6) {
+                    Picker("Source language", selection: $viewModel.sourceLanguage) {
+                        Text("Detect language").tag(SupportedLanguage?.none)
+                        ForEach(SupportedLanguage.all) { language in
+                            Text(language.name).tag(SupportedLanguage?.some(language))
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity)
 
-                // M6 acceptance: when a fixed source language is active (e.g.
-                // after a swap), offer a small control to switch back to
-                // auto-detect. Auto-detect remains the default mode.
-                if viewModel.sourceLanguage != nil {
+                    // M6 acceptance: small control to switch back to
+                    // auto-detect when a fixed source is active (e.g. after a
+                    // swap). The fixed-width slot keeps the swap centered.
                     Button("Auto") {
                         viewModel.enableAutoDetect()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .frame(width: 48)
+                    .opacity(viewModel.sourceLanguage == nil ? 0 : 1)
+                    .disabled(viewModel.sourceLanguage == nil)
                     .help("Detect language automatically")
                 }
+                .frame(maxWidth: .infinity)
 
                 // M6: swap button — exchanges source and target language.
                 Button {
@@ -67,11 +75,13 @@ struct TranslatorView: View {
                 .frame(maxWidth: .infinity)
             }
 
-            HSplitView {
+            // M6 acceptance: explicit, slightly bolder divider between the two
+            // panes, with visible spacing between the text boxes and the line.
+            HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
                     // M6 acceptance: the source input looks like a proper text
-                    // editor — a clearly visible editable area with padding
-                    // and a placeholder when empty.
+                    // editor — a clearly visible editable area, and the
+                    // placeholder is aligned exactly with the text caret.
                     ZStack(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(Color(nsColor: .textBackgroundColor))
@@ -79,16 +89,18 @@ struct TranslatorView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                             )
-                        TextEditor(text: $viewModel.sourceText)
-                            .font(.body)
-                            .scrollContentBackground(.hidden)
-                            .padding(4)
+                        TextPane(text: $viewModel.sourceText,
+                                 isEditable: true,
+                                 isError: false,
+                                 selectAllSignal: .constant(0))
                         if viewModel.sourceText.isEmpty {
                             Text("Type or paste text to translate…")
                                 .font(.body)
                                 .foregroundStyle(.tertiary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 11)
+                                // Exactly the text view's textContainerInset,
+                                // so the placeholder sits on the caret.
+                                .padding(.leading, 8)
+                                .padding(.top, 8)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -113,7 +125,12 @@ struct TranslatorView: View {
                         .keyboardShortcut(.defaultAction)
                     }
                 }
-                .frame(minWidth: 0)
+                .frame(maxWidth: .infinity)
+                .padding(.trailing, 8)
+
+                Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(width: 2)
 
                 VStack(alignment: .leading, spacing: 4) {
                     // M6: read-only, selectable result; after a shortcut-triggered
@@ -128,8 +145,10 @@ struct TranslatorView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                             )
-                        SelectableResultView(text: output, isError: isError,
-                                             selectAllSignal: $viewModel.selectResultSignal)
+                        TextPane(text: .constant(output),
+                                 isEditable: false,
+                                 isError: isError,
+                                 selectAllSignal: $viewModel.selectResultSignal)
                     }
                     HStack {
                         Spacer()
@@ -140,7 +159,8 @@ struct TranslatorView: View {
                         .disabled(viewModel.translation.isEmpty)
                     }
                 }
-                .frame(minWidth: 0)
+                .frame(maxWidth: .infinity)
+                .padding(.leading, 8)
             }
 
             // M6: remembers the window position across launches.
@@ -151,35 +171,51 @@ struct TranslatorView: View {
     }
 }
 
-/// Read-only but selectable text pane for the translation (M6), backed by an
-/// `NSTextView` so the result can be selected programmatically — after a
-/// shortcut-triggered translation the whole result is selected, ready to be
-/// copied with Cmd+C.
-struct SelectableResultView: NSViewRepresentable {
-    let text: String
+/// A text pane backed by an `NSTextView` (M6), used for both the editable
+/// source box and the read-only, selectable result. It gives exact control
+/// over the scrollbar (only shown when the content actually overflows) and
+/// uses a fixed `textContainerInset` so the SwiftUI placeholder can be aligned
+/// exactly with the text caret.
+struct TextPane: NSViewRepresentable {
+    @Binding var text: String
+    let isEditable: Bool
     let isError: Bool
     @Binding var selectAllSignal: Int
 
-    final class Coordinator {
+    /// Fixed text inset — the placeholder in the SwiftUI overlay uses the same
+    /// offsets, so placeholder and caret line up exactly.
+    static let textInset = NSSize(width: 8, height: 8)
+
+    final class Coordinator: NSObject, NSTextViewDelegate, @unchecked Sendable {
         var lastSignal = 0
+        var textBinding: Binding<String>?
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            textBinding?.wrappedValue = textView.string
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = NSTextView()
-        textView.isEditable = false
+        textView.isEditable = isEditable
         textView.isSelectable = true
         textView.drawsBackground = false
         textView.isRichText = false
         textView.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        textView.textContainerInset = NSSize(width: 4, height: 4)
+        textView.textContainerInset = Self.textInset
+        textView.textContainer?.lineFragmentPadding = 0
         textView.isVerticallyResizable = true
         textView.textContainer?.widthTracksTextView = true
-        textView.autoresizingMask = [.width]
+        textView.autoresizingMask = [.width, .height]
+        textView.delegate = context.coordinator
+        context.coordinator.textBinding = $text
         let scrollView = NSScrollView()
-        // M6 acceptance: no pointless scrollbar when the content fits —
-        // scrollers auto-hide, and there is no horizontal scroller at all.
+        // M6 acceptance: no scrollbar while the text fits — scrollers
+        // auto-hide, there is no horizontal scroller at all, and the vertical
+        // scroller is only enabled when the content actually overflows.
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
@@ -192,7 +228,12 @@ struct SelectableResultView: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
         if textView.string != text { textView.string = text }
+        textView.isEditable = isEditable
         textView.textColor = isError ? .systemRed : .labelColor
+        // Scrollbar only when the content is taller than the visible area.
+        let usedHeight = textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? 0
+        let visibleHeight = scrollView.contentView.bounds.height
+        scrollView.hasVerticalScroller = usedHeight > visibleHeight + 1
         if selectAllSignal != context.coordinator.lastSignal {
             context.coordinator.lastSignal = selectAllSignal
             textView.selectAll(nil)
@@ -224,10 +265,10 @@ struct WindowGeometryObserver: NSViewRepresentable {
                 let center = NotificationCenter.default
                 self.observers = [
                     center.addObserver(forName: NSWindow.didMoveNotification, object: window, queue: .main) { _ in
-                        store.save(window.frame)
+                        store.save(MainActor.assumeIsolated { window.frame })
                     },
                     center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { _ in
-                        store.save(window.frame)
+                        store.save(MainActor.assumeIsolated { window.frame })
                     },
                 ]
             }

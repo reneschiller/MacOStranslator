@@ -19,7 +19,23 @@ owner has accepted it.
 
 ## Current milestone: M6 — Polish
 
-- Status: done; three owner-reported acceptance items fixed (see below), pending owner re-acceptance.
+- Status: done; owner acceptance items fixed (three functional items plus four layout fixes, see below), pending owner re-acceptance.
+- Owner acceptance layout fixes (all within M6, with screenshots):
+  4. **Swap button stays centered.** The "Auto" button now occupies a fixed-width
+     slot that is always reserved (it is simply invisible in auto-detect mode),
+     and both sides of the top bar are equally flexible — so the ⇄ button stays
+     visually centered between the dropdowns whether or not "Auto" is visible.
+  5. **Bolder split line with spacing.** The divider between the two text panes
+     is now an explicit 2 pt line with 8 pt of clear space on each side, so the
+     text boxes no longer touch the divider.
+  6. **Scrollbars only on overflow.** Both text panes are now backed by the same
+     text-view component, which enables the vertical scrollbar only when the
+     text is actually taller than the visible area (plus auto-hiding); there is
+     no horizontal scrollbar at all.
+  7. **Placeholder aligned with the caret.** The source box uses a fixed text
+     inset of 8 pt on both axes and the placeholder is placed at exactly that
+     offset, so "Type or paste text to translate…" sits precisely where typed
+     text and the caret appear.
 - Owner acceptance fixes (all within M6):
   1. **Auto-detect can be restored after a swap.** Swapping languages makes the
      source a fixed language (that is what a swap means), which used to leave no
@@ -83,7 +99,8 @@ owner has accepted it.
   flag (same 1.5 s cadence as the menu-bar permission poll). Clipboard writing
   is behind a `ClipboardWriting` protocol next to the existing M5 reader.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  100 tests green, including 23 new M6 tests: error-state mapping (unsupported
+  100 tests green (the layout fixes are visual; the full suite still passes),
+  including 23 new M6 tests: error-state mapping (unsupported
   language, missing model, missing permission, generic errors), the view model
   surfacing the mapped state and clearing it on the next success, the
   permission hint appearing/disappearing with the stubbed permission check,
@@ -107,19 +124,23 @@ owner has accepted it.
     translation, launch-at-login registration ignored inside unit tests,
     Accessibility permission may need re-granting after replacing the app).
 - Owner should check next (using the replaced `m6` release asset):
-  1. Download the `m6` release, unzip, right-click the app → Open → Open.
+  1. Download the `m6` release (asset replaced again with the layout fixes),
+     unzip, right-click the app → Open → Open.
   2. Open the translator — the window title bar must read **"MacOSTranslator"**;
      type "Hello world" → the **English** translation appears by default now
      (new default target), and the left footer shows "Detected: English · 11
-     characters". The left box must look like a real text editor (visible
-     bordered area with a "Type or paste text to translate…" placeholder when
-     empty); no stray scrollbar in either pane when the text fits.
+     characters". Check the layout: no scrollbar in either pane while the text
+     fits (scrollbars must appear only for long text), the divider between the
+     panes is a clearly visible line with space on both sides, and the
+     placeholder "Type or paste text to translate…" lines up exactly with the
+     text caret when you click into the empty source box.
   3. Click **Copy** in the right footer → the button shows "Copied" and
      Cmd+V in any other app pastes the translation.
   4. Click the **⇄ swap button** → the languages exchange and the translation
-     moves into the left box and is translated back. A small **"Auto" button**
-     must now appear next to the source dropdown → click it → the source is
-     back on "Detect language" (auto-detect is still the default mode).
+     moves into the left box and is translated back. When the **"Auto" button**
+     appears next to the source dropdown, the ⇄ button must stay centered
+     between the two dropdowns (compare with Auto hidden). Click "Auto" → the
+     source is back on "Detect language" (auto-detect is still the default).
   5. Preferences… → **"Reset to defaults"** button → afterwards: preferred
      target English, fallback German, source Auto-detect, shortcut
      "Double ⌘C". Quit and relaunch → the reset values are still there. The
