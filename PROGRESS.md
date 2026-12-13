@@ -19,7 +19,21 @@ owner has accepted it.
 
 ## Current milestone: M4 — Global shortcut
 
-- Status: done, pending owner acceptance.
+- Status: done; two owner-reported bugs from acceptance testing fixed (see
+  "Owner-reported fixes" below), pending owner re-acceptance.
+- Owner-reported fixes (both within M4):
+  1. **A closed window no longer reappears.** When the app is activated (shortcut
+     trigger, menu bar click), only windows that are already on screen are raised;
+     a window the user closed stays closed. The shortcut trigger and
+     "Open Translator" now open/raise **only the Translator window**, and
+     "Preferences…" only the Preferences window.
+  2. **The shortcut recorder now applies.** Cause: the recorder cleared its
+     "recorded!" callback before calling it, so the new chord was silently dropped
+     and the label stayed "Double ⌘C". Now the recorded chord is delivered exactly
+     once, shown in Preferences, saved, used by the global monitor, and still
+     there after restarting the app. The **Cmd+X cut warning still appears** before
+     a destructive chord is saved. Six new unit tests cover record-and-apply
+     (58 tests green in total).
 - What was built: the app now watches the keyboard system-wide and reacts to a
   **double-press of a chord** (default: Cmd+C twice within 500 ms, like DeepL):
   - The **first press always goes through normally** (your usual copy/cut still
@@ -42,11 +56,13 @@ owner has accepted it.
   check and the recorder live behind thin wrappers so tests never touch the
   real system hooks.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  52 tests green, including the new M4 tests: first press passes through, second
+  58 tests green, including the M4 tests: first press passes through, second
   press inside/outside/at the edge of the 500 ms window, non-matching keys don't
   disturb the timing, state resets after a trigger, chord matching (plain C and
-  Cmd+X do not match Cmd+C), chord re-recording, chord defaults/persistence, and
-  the destructive-chord flag.
+  Cmd+X do not match Cmd+C), chord re-recording, chord defaults/persistence,
+  the destructive-chord flag, and the record-and-apply flow (recorded chord is
+  delivered exactly once, persisted across reload, and used by the detector;
+  recorded Cmd+X is flagged for the warning).
 - Known issues:
   - Real keyboard interception is not covered by automated tests (accepted per
     SPEC.md section 10) — the owner must test the actual double Cmd+C in another
@@ -59,8 +75,18 @@ owner has accepted it.
     and auto-translation on trigger are M5.
   - Same M2/M3 notes still apply (on-device model download on first translation,
     launch-at-login registration ignored inside unit tests).
-- Owner should check next:
+- Owner should check next (re-test after the two fixes, using the replaced `m4` asset):
   1. Download the `m4` release, unzip, right-click the app → Open → Open.
+  2. **Closed window stays closed:** open Preferences…, close it with the red
+     button, then trigger the shortcut (double Cmd+C on selected text) or click
+     the menu bar icon → only the Translator window appears; Preferences must
+     NOT reappear. If Preferences is already open, activating the app may raise
+     it, but it must never be reopened after being closed.
+  3. **Recorder applies:** Preferences… → Shortcut shows "Double ⌘C"; click
+     "Record…", press e.g. Cmd+Shift+S → the label changes to "Double ⇧⌘S"
+     immediately. Quit and relaunch the app → Preferences still shows ⇧⌘S and
+     double ⇧⌘S triggers the translator. Recording Cmd+X must still show the
+     cut warning before saving.
   2. On first launch, the explanation dialog about Accessibility access appears;
      click "Open System Settings" and add MacOSTranslator under
      Privacy & Security › Accessibility (you may need to remove and re-add it
