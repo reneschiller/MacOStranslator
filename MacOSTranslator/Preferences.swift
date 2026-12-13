@@ -49,7 +49,7 @@ final class Preferences: ObservableObject {
         static let legacyTriggerShortcutKeyCode = "triggerShortcutKeyCode"
     }
 
-    /// Language translations go into (default: German).
+    /// Language translations go into (default: English; owner-specified M6 default).
     @Published var preferredTargetLanguage: SupportedLanguage {
         didSet {
             defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode)
@@ -74,7 +74,7 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(fixedSourceLanguage.code, forKey: Keys.fixedSourceLanguageCode) }
     }
 
-    /// Language used when the source language equals the target language (default: English).
+    /// Language used when the source language equals the target language (default: German).
     @Published var fallbackLanguage: SupportedLanguage {
         didSet { defaults.set(fallbackLanguage.code, forKey: Keys.fallbackLanguageCode) }
     }
@@ -107,13 +107,13 @@ final class Preferences: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
-        self.preferredTargetLanguage = targetCode.flatMap { SupportedLanguage.with(code: $0) } ?? .german
+        self.preferredTargetLanguage = targetCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
         let modeRaw = defaults.string(forKey: Keys.sourceLanguageMode)
         self.sourceLanguageMode = modeRaw.flatMap { SourceLanguageMode(rawValue: $0) } ?? .autoDetect
         let fixedCode = defaults.string(forKey: Keys.fixedSourceLanguageCode)
         self.fixedSourceLanguage = fixedCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
         let fallbackCode = defaults.string(forKey: Keys.fallbackLanguageCode)
-        self.fallbackLanguage = fallbackCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
+        self.fallbackLanguage = fallbackCode.flatMap { SupportedLanguage.with(code: $0) } ?? .german
         let chordModifiers = UInt(defaults.integer(forKey: Keys.triggerShortcutModifiers))
         let mods = chordModifiers != 0 ? chordModifiers : ModifierFlag.command.rawValue
         if let key = defaults.string(forKey: Keys.triggerShortcutKey), !key.isEmpty {
@@ -132,6 +132,29 @@ final class Preferences: ObservableObject {
     /// The source language the translator should use: nil means auto-detect.
     var effectiveSourceLanguage: SupportedLanguage? {
         sourceLanguageMode == .fixed ? fixedSourceLanguage : nil
+    }
+
+    /// The owner-specified defaults (M6 acceptance): preferred target English,
+    /// fallback German, source auto-detect, trigger double Cmd+C. The
+    /// fixed-source language is also reset to its default (English); the
+    /// launch-at-login toggle is left untouched.
+    static var defaultPreferredTargetLanguage: SupportedLanguage { .english }
+    static var defaultFallbackLanguage: SupportedLanguage { .german }
+    static var defaultFixedSourceLanguage: SupportedLanguage { .english }
+    static var defaultSourceLanguageMode: SourceLanguageMode { .autoDetect }
+    static var defaultTriggerChord: ShortcutChord { .default }
+
+    /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
+    /// Preferences). Order matters: the source mode is set to auto-detect
+    /// first so the fixed-source guard does not fire, and the fallback is set
+    /// after the target so the fallback != target guard ends satisfied
+    /// (German fallback vs English target).
+    func resetToDefaults() {
+        sourceLanguageMode = Self.defaultSourceLanguageMode
+        fixedSourceLanguage = Self.defaultFixedSourceLanguage
+        preferredTargetLanguage = Self.defaultPreferredTargetLanguage
+        fallbackLanguage = Self.defaultFallbackLanguage
+        triggerChord = Self.defaultTriggerChord
     }
 
     /// Registers or unregisters the app as a login item. Best effort: where

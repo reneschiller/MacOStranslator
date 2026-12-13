@@ -15,7 +15,7 @@ A lightweight, fully offline translator app for macOS. It uses Apple's built-in 
 2. Global trigger: a **user-recordable double-press shortcut** (default: Cmd+C twice quickly, like DeepL) while text is selected in any app opens the translator, fills the source box with the selected text, detects the source language, and translates into the preferred target language from the settings.
 3. Manual mode: user types text into the source box and translates it.
 4. Source and target language selectable via dropdowns in the window; a swap button exchanges the languages.
-5. Preferences: preferred target language (default: German), source language mode (auto-detect or fixed), and the trigger shortcut (default: double Cmd+C, user-recordable).
+5. Preferences: preferred target language (default: English), source language mode (auto-detect or fixed), and the trigger shortcut (default: double Cmd+C, user-recordable).
 6. Result text can be copied to the clipboard and pasted elsewhere with one click.
 7. Runs as a **menu bar app**: an icon next to the clock in the macOS menu bar, no Dock icon, no app window until invoked. The menu bar menu offers: Open Translator, Preferences, Launch at Login (toggle), Quit.
 
@@ -84,9 +84,10 @@ Layout modeled on DeepL / Google Translate:
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| Preferred target language | German | Used in Flow A |
+| Preferred target language | English | Used in Flow A |
 | Source language mode | Auto-detect | Or a fixed language; the fixed source cannot equal the preferred target (the Preferences UI prevents it) |
-| Fallback target language | English | Used when the source language (detected or fixed) equals the target language; if it equals the source too, the preferred target is tried next, then the first other supported language. Must differ from the preferred target language (the Preferences UI enforces it) |
+| Fallback target language | German | Used when the source language (detected or fixed) equals the target language; if it equals the source too, the preferred target is tried next, then the first other supported language. Must differ from the preferred target language (the Preferences UI enforces it) |
+| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, fallback German, source auto-detect, trigger double Cmd+C (launch at login is left unchanged) |
 | Trigger shortcut | Double Cmd+C | Recordable double-press chord (e.g. double Cmd+C, double Cmd+X); two presses within 500 ms count as one trigger |
 | Floating window (always on top) | Off | Pin the window above others |
 | Launch at login | Off | Needed for shortcut to work anytime |
@@ -121,7 +122,7 @@ Each milestone is one small, testable task for the agentic loop. Do not start th
 
 1. **M1 — Skeleton:** Xcode project named **MacOSTranslator** (SwiftUI, macOS 15), menu bar app with an empty two-pane window, test target, and a GitHub Actions workflow that runs build + tests on every push. Builds with `xcodebuild` and runs.
 2. **M2 — Manual translation:** source/target text panes, language dropdowns (hardcoded supported list), TranslationSession integration, auto-detect source, translate button.
-3. **M3 — Preferences:** Settings scene with target language, source mode, fallback language, launch at login; persisted via AppStorage. The fixed source language cannot be set equal to the preferred target language.
+3. **M3 — Preferences:** Settings scene with target language, source mode, fallback language, launch at login; persisted via AppStorage. The fixed source language cannot be set equal to the preferred target language. Defaults: preferred target English, fallback German, source auto-detect, trigger double Cmd+C (kept in sync with the Preferences table in section 5).
 4. **M4 — Global shortcut:** CGEventTap double-press detection with recordable chord (default double Cmd+C), 500 ms window, pass-through/swallow behavior, Accessibility permission flow with first-run explanation.
 5. **M5 — Text capture:** read clipboard on trigger, detect clipboard change (silently ignore if unchanged), fill source box, translate automatically into preferred target.
 6. **M6 — Polish:** copy button, auto-select result, swap button, window position memory, character count, error states (unsupported language, missing model, missing permission).

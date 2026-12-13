@@ -22,7 +22,8 @@ struct MacOSTranslatorApp: App {
         // the assignment out of the Scene result builder.
         let _ = appDelegate.bind(openWindow)
 
-        Window("Translator", id: "translator") {
+        // M6 acceptance: the window title shows the app name.
+        Window("MacOSTranslator", id: "translator") {
             TranslatorView()
                 .frame(minWidth: 700, minHeight: 360)
         }

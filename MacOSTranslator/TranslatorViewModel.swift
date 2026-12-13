@@ -133,6 +133,13 @@ final class TranslatorViewModel: ObservableObject {
         }
     }
 
+    /// M6 acceptance: switch the source dropdown back to "Detect language"
+    /// (auto-detect) after a swap or manual selection made it a fixed language.
+    /// Auto-detect remains the default mode.
+    func enableAutoDetect() {
+        sourceLanguage = nil
+    }
+
     /// M6: swap button — exchanges source and target language. The current
     /// translation becomes the new source text and is translated right away
     /// (DeepL-style). When the source is set to auto-detect, the detected

@@ -206,7 +206,7 @@ final class MacOSTranslatorTests: XCTestCase {
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         XCTAssertEqual(viewModel.targetLanguage, .german,
-                       "English source + English target must fall back to the preferred default (German)")
+                       "English source + English target must fall back to the default fallback (German)")
         XCTAssertEqual(mock.calls[0].target, .german)
         XCTAssertEqual(viewModel.translation, "Hallo Welt")
         XCTAssertNil(viewModel.errorMessage)
@@ -222,10 +222,10 @@ final class MacOSTranslatorTests: XCTestCase {
         viewModel.targetLanguage = SupportedLanguage(code: "fr", name: "French")
         viewModel.sourceText = "Bonjour"
         await viewModel.translateNow()
-        // French fallback == source, so the next in the chain is the preferred target (German).
-        XCTAssertEqual(viewModel.targetLanguage, .german,
+        // French fallback == source, so the next in the chain is the preferred target (English by default).
+        XCTAssertEqual(viewModel.targetLanguage, .english,
                        "Fallback == source must fall through to the preferred target")
-        XCTAssertEqual(mock.calls[0].target, .german)
+        XCTAssertEqual(mock.calls[0].target, .english)
     }
 
     @MainActor
@@ -287,8 +287,8 @@ final class MacOSTranslatorTests: XCTestCase {
         prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
         XCTAssertNotEqual(prefs.fixedSourceLanguage, prefs.preferredTargetLanguage,
                          "Changing the target to the fixed source must auto-adjust the fixed source")
-        XCTAssertEqual(prefs.fixedSourceLanguage, .english,
-                       "The fixed source falls back to the fallback language (English) when it differs from the target")
+        XCTAssertEqual(prefs.fixedSourceLanguage, .german,
+                       "The fixed source falls back to the fallback language (German) when it differs from the target")
     }
 
     @MainActor
@@ -305,27 +305,27 @@ final class MacOSTranslatorTests: XCTestCase {
     @MainActor
     func testPreferencesPreventFallbackEqualToTarget() {
         let prefs = makeTestPreferences()
-        prefs.preferredTargetLanguage = .english // default fallback is English -> collision
+        prefs.preferredTargetLanguage = .german // default fallback is German -> collision
         XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
                          "Changing the target to the fallback language must auto-move the fallback")
-        XCTAssertEqual(prefs.fallbackLanguage, SupportedLanguage.all.first { $0 != .english },
-                       "The fallback moves to the first supported language that differs from the target")
+        XCTAssertEqual(prefs.fallbackLanguage, .english,
+                       "The fallback moves to English, the preferred different language, when the target becomes German")
     }
 
     @MainActor
     func testFallbackUnchangedWhenTargetChangesToSomethingElse() {
-        let prefs = makeTestPreferences() // fallback English, target German
+        let prefs = makeTestPreferences() // fallback German, target English
         prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
-        XCTAssertEqual(prefs.fallbackLanguage, .english, "No collision -> the fallback must stay unchanged")
+        XCTAssertEqual(prefs.fallbackLanguage, .german, "No collision -> the fallback must stay unchanged")
     }
 
     @MainActor
     func testFallbackGuardSurvivesReload() {
         let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
         let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        prefs.preferredTargetLanguage = .english // forces the fallback to move
+        prefs.preferredTargetLanguage = .german // forces the fallback to move
         let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        XCTAssertEqual(reloaded.preferredTargetLanguage, .english)
+        XCTAssertEqual(reloaded.preferredTargetLanguage, .german)
         XCTAssertNotEqual(reloaded.fallbackLanguage, reloaded.preferredTargetLanguage,
                          "The adjusted fallback must persist and still differ from the target after reload")
     }
@@ -415,10 +415,10 @@ final class MacOSTranslatorTests: XCTestCase {
     @MainActor
     func testPreferenceDefaults() {
         let prefs = makeTestPreferences()
-        XCTAssertEqual(prefs.preferredTargetLanguage, .german, "Default target language must be German")
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Default target language must be English (owner-specified M6 default)")
         XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Default source mode must be auto-detect")
         XCTAssertEqual(prefs.fixedSourceLanguage, .english, "Default fixed source language must be English")
-        XCTAssertEqual(prefs.fallbackLanguage, .english, "Default fallback language must be English")
+        XCTAssertEqual(prefs.fallbackLanguage, .german, "Default fallback language must be German (owner-specified M6 default)")
         XCTAssertFalse(prefs.launchAtLogin, "Launch at login must default to off")
         XCTAssertNil(prefs.effectiveSourceLanguage, "Auto-detect mode means no fixed source language")
     }
@@ -460,10 +460,10 @@ final class MacOSTranslatorTests: XCTestCase {
         defaults.set("xx", forKey: Preferences.Keys.fixedSourceLanguageCode)
         defaults.set("xx", forKey: Preferences.Keys.fallbackLanguageCode)
         let prefs = Preferences(defaults: defaults)
-        XCTAssertEqual(prefs.preferredTargetLanguage, .german, "Unknown language code must fall back to German")
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Unknown language code must fall back to English")
         XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Unknown mode must fall back to auto-detect")
         XCTAssertEqual(prefs.fixedSourceLanguage, .english, "Unknown fixed language must fall back to English")
-        XCTAssertEqual(prefs.fallbackLanguage, .english, "Unknown fallback language must fall back to English")
+        XCTAssertEqual(prefs.fallbackLanguage, .german, "Unknown fallback language must fall back to German")
     }
 
     // MARK: - M3: translator window and preferences stay in sync
@@ -483,7 +483,7 @@ final class MacOSTranslatorTests: XCTestCase {
     func testViewModelAutoDetectModeStartsWithNoSourceLanguage() {
         let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: makeTestPreferences())
         XCTAssertNil(viewModel.sourceLanguage)
-        XCTAssertEqual(viewModel.targetLanguage, .german)
+        XCTAssertEqual(viewModel.targetLanguage, .english)
     }
 
     @MainActor
@@ -494,7 +494,7 @@ final class MacOSTranslatorTests: XCTestCase {
         let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: prefs)
         viewModel.targetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
         viewModel.sourceLanguage = SupportedLanguage(code: "it", name: "Italian")
-        XCTAssertEqual(prefs.preferredTargetLanguage, .german, "Window target must not overwrite the stored preference")
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Window target must not overwrite the stored preference")
         XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Window source must not overwrite the stored mode")
     }
 
@@ -513,6 +513,7 @@ final class MacOSTranslatorTests: XCTestCase {
     func testSameLanguageFallbackUsesPreferredTargetFromPreferences() async {
         let prefs = makeTestPreferences()
         prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
+        prefs.fallbackLanguage = .english // fallback == source, so the chain falls through to the preferred target
         let mock = MockTranslationService()
         mock.detected = .english
         let viewModel = TranslatorViewModel(service: mock, preferences: prefs)
@@ -1004,18 +1005,18 @@ final class MacOSTranslatorTests: XCTestCase {
 
     @MainActor
     func testApplyTriggeredTextResetsSessionDropdownsToPreferences() async {
-        let prefs = makeTestPreferences() // auto-detect, preferred target German
+        let prefs = makeTestPreferences() // auto-detect, preferred target English
         let mock = MockTranslationService()
-        mock.detected = .english
+        mock.detected = SupportedLanguage(code: "fr", name: "French") // detected != target, so no same-language fallback fires
         let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
         // Leftover session choices in an already-open window.
         viewModel.targetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
         viewModel.sourceLanguage = SupportedLanguage(code: "it", name: "Italian")
         await viewModel.applyTriggeredText("Hello world")
-        XCTAssertEqual(viewModel.targetLanguage, .german, "The trigger must reset the target to the preferred language")
+        XCTAssertEqual(viewModel.targetLanguage, .english, "The trigger must reset the target to the preferred language")
         XCTAssertNil(viewModel.sourceLanguage, "The trigger must reset the source to auto-detect")
         XCTAssertNil(mock.calls[0].source)
-        XCTAssertEqual(mock.calls[0].target, .german)
+        XCTAssertEqual(mock.calls[0].target, .english)
     }
 
     @MainActor
@@ -1028,12 +1029,14 @@ final class MacOSTranslatorTests: XCTestCase {
         await viewModel.applyTriggeredText("Hola mundo")
         XCTAssertEqual(viewModel.sourceLanguage?.code, "es")
         XCTAssertEqual(mock.calls[0].source?.code, "es", "Fixed source mode must pass the fixed language to the engine")
-        XCTAssertEqual(mock.calls[0].target, .german)
+        XCTAssertEqual(mock.calls[0].target, .english)
     }
 
     @MainActor
     func testApplyTriggeredTextAppliesSameLanguageFallback() async {
-        let prefs = makeTestPreferences() // preferred target German, fallback English
+        let prefs = makeTestPreferences()
+        prefs.preferredTargetLanguage = .german // target German ...
+        prefs.fallbackLanguage = .english // ... with English fallback
         let mock = MockTranslationService()
         mock.result = "Hello world"
         mock.detected = .german // captured text is German while the target is German
@@ -1253,6 +1256,86 @@ final class MacOSTranslatorTests: XCTestCase {
         store.save(CGRect(x: 10, y: 20, width: 700, height: 360))
         store.clear()
         XCTAssertNil(store.load(), "clear() must forget the saved frame")
+    }
+
+    // MARK: - M6 acceptance: reset to defaults in Preferences
+
+    @MainActor
+    func testResetToDefaultsRestoresOwnerSpecifiedDefaults() {
+        let prefs = makeTestPreferences()
+        // Move everything away from the defaults first.
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
+        prefs.fallbackLanguage = SupportedLanguage(code: "fr", name: "French")
+        prefs.sourceLanguageMode = .fixed
+        prefs.fixedSourceLanguage = SupportedLanguage(code: "es", name: "Spanish")
+        prefs.triggerChord = ShortcutChord(key: "S", modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
+        prefs.resetToDefaults()
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Reset must restore English as the preferred target")
+        XCTAssertEqual(prefs.fallbackLanguage, .german, "Reset must restore German as the fallback")
+        XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Reset must restore auto-detect source mode")
+        XCTAssertEqual(prefs.fixedSourceLanguage, .english, "Reset must restore the default fixed source (English)")
+        XCTAssertEqual(prefs.triggerChord, .default, "Reset must restore double Cmd+C")
+        XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
+                          "The fallback != target guard must still hold after reset")
+    }
+
+    @MainActor
+    func testResetToDefaultsPersistsAcrossReload() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
+        prefs.triggerChord = ShortcutChord(key: "X", modifiers: ModifierFlag.command.rawValue)
+        prefs.resetToDefaults()
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloaded.preferredTargetLanguage, .english)
+        XCTAssertEqual(reloaded.fallbackLanguage, .german)
+        XCTAssertEqual(reloaded.sourceLanguageMode, .autoDetect)
+        XCTAssertEqual(reloaded.triggerChord, .default)
+    }
+
+    @MainActor
+    func testResetToDefaultsLeavesLaunchAtLoginUnchanged() {
+        let prefs = makeTestPreferences()
+        prefs.launchAtLogin = true
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
+        prefs.resetToDefaults()
+        XCTAssertTrue(prefs.launchAtLogin, "Reset to defaults must not touch the launch-at-login toggle")
+    }
+
+    @MainActor
+    func testDefaultFallbackDiffersFromDefaultTarget() {
+        let prefs = makeTestPreferences()
+        XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
+                          "The default fallback (German) must differ from the default target (English)")
+    }
+
+    // MARK: - M6 acceptance: auto-detect can be restored after a swap
+
+    @MainActor
+    func testEnableAutoDetectRestoresAutoDetectAfterSwap() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        await viewModel.swapLanguages()
+        XCTAssertNotNil(viewModel.sourceLanguage, "After a swap the source is a fixed language")
+        viewModel.enableAutoDetect()
+        XCTAssertNil(viewModel.sourceLanguage, "The Auto control must switch the source back to auto-detect")
+        viewModel.sourceText = "Bonjour"
+        await viewModel.translateNow()
+        XCTAssertNil(mock.calls.last?.source, "With auto-detect restored, the engine gets a nil source (auto-detect)")
+    }
+
+    @MainActor
+    func testAutoDetectIsTheDefaultSourceMode() {
+        let prefs = makeTestPreferences()
+        XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect)
+        XCTAssertNil(prefs.effectiveSourceLanguage)
+        let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: prefs)
+        XCTAssertNil(viewModel.sourceLanguage, "The window must start in auto-detect mode")
     }
 
 }

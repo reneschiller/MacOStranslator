@@ -38,6 +38,18 @@ struct TranslatorView: View {
                 }
                 .frame(maxWidth: .infinity)
 
+                // M6 acceptance: when a fixed source language is active (e.g.
+                // after a swap), offer a small control to switch back to
+                // auto-detect. Auto-detect remains the default mode.
+                if viewModel.sourceLanguage != nil {
+                    Button("Auto") {
+                        viewModel.enableAutoDetect()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Detect language automatically")
+                }
+
                 // M6: swap button — exchanges source and target language.
                 Button {
                     Task { await viewModel.swapLanguages() }
@@ -57,8 +69,29 @@ struct TranslatorView: View {
 
             HSplitView {
                 VStack(alignment: .leading, spacing: 4) {
-                    TextEditor(text: $viewModel.sourceText)
-                        .font(.body)
+                    // M6 acceptance: the source input looks like a proper text
+                    // editor — a clearly visible editable area with padding
+                    // and a placeholder when empty.
+                    ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                            )
+                        TextEditor(text: $viewModel.sourceText)
+                            .font(.body)
+                            .scrollContentBackground(.hidden)
+                            .padding(4)
+                        if viewModel.sourceText.isEmpty {
+                            Text("Type or paste text to translate…")
+                                .font(.body)
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 11)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     HStack {
                         // M6: footer shows the detected language and the character count.
                         Text(viewModel.detectedLanguage.map { "Detected: \($0.name)" } ?? "")
@@ -84,11 +117,20 @@ struct TranslatorView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     // M6: read-only, selectable result; after a shortcut-triggered
-                    // translation the result is selected automatically.
+                    // translation the result is selected automatically. Shown in
+                    // a matching rounded area so both panes look clean.
                     let isError = viewModel.errorMessage != nil && viewModel.translation.isEmpty
                     let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
-                    SelectableResultView(text: output, isError: isError,
-                                         selectAllSignal: $viewModel.selectResultSignal)
+                    ZStack(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                            )
+                        SelectableResultView(text: output, isError: isError,
+                                             selectAllSignal: $viewModel.selectResultSignal)
+                    }
                     HStack {
                         Spacer()
                         // M6: Copy button — puts the translation on the clipboard.
@@ -136,7 +178,10 @@ struct SelectableResultView: NSViewRepresentable {
         textView.textContainer?.widthTracksTextView = true
         textView.autoresizingMask = [.width]
         let scrollView = NSScrollView()
+        // M6 acceptance: no pointless scrollbar when the content fits —
+        // scrollers auto-hide, and there is no horizontal scroller at all.
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false

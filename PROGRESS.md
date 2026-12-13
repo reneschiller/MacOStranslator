@@ -19,7 +19,29 @@ owner has accepted it.
 
 ## Current milestone: M6 — Polish
 
-- Status: done, pending owner acceptance.
+- Status: done; three owner-reported acceptance items fixed (see below), pending owner re-acceptance.
+- Owner acceptance fixes (all within M6):
+  1. **Auto-detect can be restored after a swap.** Swapping languages makes the
+     source a fixed language (that is what a swap means), which used to leave no
+     visible way back to auto-detect. There is now a small **"Auto" button**
+     right next to the source dropdown whenever a fixed source is active; one
+     click switches back to "Detect language". Auto-detect remains the default
+     mode (new installs and Reset to defaults both start in auto-detect).
+  2. **"Reset to defaults" button in Preferences.** Restores the
+     owner-specified defaults: preferred target **English**, fallback **German**,
+     source **auto-detect**, trigger **double Cmd+C** (launch at login is left
+     unchanged). This changes the app's default target language from German to
+     English, so SPEC.md sections 2, 5 and 9 were updated in the same commit to
+     keep spec and repo in sync. The existing guard still applies: the fallback
+     (German) differs from the preferred target (English).
+  3. **Translator window UI fixes:** (a) the window title now shows
+     "MacOSTranslator"; (b) the result pane no longer shows a pointless
+     scrollbar when the text fits (scrollers auto-hide, no horizontal
+     scrollbar); (c) the source box now looks like a proper text editor — a
+     clearly visible rounded editable area with padding and a "Type or paste
+     text to translate…" placeholder when empty, and the result pane got the
+     same clean framed look; (d) the Preferences window is now resizable and
+     scrolls when it is small instead of clipping its content.
 - What was built (all the M6 polish items from SPEC.md section 9):
   - **Copy button** in the right pane's footer: one click puts the translation on
     the clipboard (the button briefly shows "Copied"). It is disabled while the
@@ -61,7 +83,7 @@ owner has accepted it.
   flag (same 1.5 s cadence as the menu-bar permission poll). Clipboard writing
   is behind a `ClipboardWriting` protocol next to the existing M5 reader.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  94 tests green, including 17 new M6 tests: error-state mapping (unsupported
+  100 tests green, including 23 new M6 tests: error-state mapping (unsupported
   language, missing model, missing permission, generic errors), the view model
   surfacing the mapped state and clearing it on the next success, the
   permission hint appearing/disappearing with the stubbed permission check,
@@ -69,8 +91,13 @@ owner has accepted it.
   swap exchanging languages and retranslating the result (auto-detect, fixed
   source, and nothing-detected cases), the character count, the auto-select
   signal firing exactly on a successful shortcut-triggered translation (and
-  not on failure), and the window-frame store round-trip, persistence across
-  instances, and rejection of invalid/corrupt data.
+  not on failure), the window-frame store round-trip, persistence across
+  instances, and rejection of invalid/corrupt data, plus the acceptance tests:
+  reset-to-defaults restoring English target / German fallback / auto-detect /
+  double Cmd+C (persisted across reload, launch-at-login untouched, fallback
+  still != target), and restoring auto-detect after a swap (the engine then
+  gets auto-detect again). Existing default-dependent tests were updated to the
+  new owner-specified defaults.
 - Known issues:
   - Real window positioning, text selection, and the real clipboard are not
     covered by automated tests (accepted per SPEC.md section 10) — check them
@@ -79,26 +106,36 @@ owner has accepted it.
   - Same M2–M5 notes still apply (on-device model download on first
     translation, launch-at-login registration ignored inside unit tests,
     Accessibility permission may need re-granting after replacing the app).
-- Owner should check next (using the `m6` release asset):
+- Owner should check next (using the replaced `m6` release asset):
   1. Download the `m6` release, unzip, right-click the app → Open → Open.
-  2. Open the translator, type "Hello world" → the German translation appears;
-     the left footer shows "Detected: English · 11 characters".
+  2. Open the translator — the window title bar must read **"MacOSTranslator"**;
+     type "Hello world" → the **English** translation appears by default now
+     (new default target), and the left footer shows "Detected: English · 11
+     characters". The left box must look like a real text editor (visible
+     bordered area with a "Type or paste text to translate…" placeholder when
+     empty); no stray scrollbar in either pane when the text fits.
   3. Click **Copy** in the right footer → the button shows "Copied" and
      Cmd+V in any other app pastes the translation.
-  4. Click the **⇄ swap button** between the dropdowns → the languages
-     exchange, the translation moves into the left box, and it is translated
-     back into the other language immediately.
-  5. Move/resize the translator window, quit the app, relaunch → the window
+  4. Click the **⇄ swap button** → the languages exchange and the translation
+     moves into the left box and is translated back. A small **"Auto" button**
+     must now appear next to the source dropdown → click it → the source is
+     back on "Detect language" (auto-detect is still the default mode).
+  5. Preferences… → **"Reset to defaults"** button → afterwards: preferred
+     target English, fallback German, source Auto-detect, shortcut
+     "Double ⌘C". Quit and relaunch → the reset values are still there. The
+     fallback picker must still never offer the current target. The
+     Preferences window must scroll when made small and resize freely.
+  6. Move/resize the translator window, quit the app, relaunch → the window
      reopens at the same place and size.
-  6. Select text in another app and press Cmd+C twice → the window appears
+  7. Select text in another app and press Cmd+C twice → the window appears
      with the translation **already selected** (press Cmd+C once to copy it).
-  7. Remove the app from System Settings › Privacy & Security › Accessibility
+  8. Remove the app from System Settings › Privacy & Security › Accessibility
      → an orange hint banner appears at the top of the translator window;
      manual translation still works. Re-grant → the banner disappears.
-  8. Trigger a translation into a language pair whose model is not downloaded
+  9. Trigger a translation into a language pair whose model is not downloaded
      → the right pane shows the plain-language "model not downloaded yet"
      message instead of a raw error.
-  9. On GitHub, open the Actions tab and confirm the build+test workflow ran
+  10. On GitHub, open the Actions tab and confirm the build+test workflow ran
      green on the push.
 
 ## Previous milestone: M5 — Text capture on trigger

@@ -10,7 +10,10 @@ struct PreferencesView: View {
     @State private var pendingDestructiveChord: ShortcutChord?
 
     var body: some View {
-        Form {
+        // M6 acceptance: the page scrolls when the window is small and the
+        // window is freely resizable (min/ideal sizes instead of a fixed one).
+        ScrollView {
+            Form {
             Section("Translation") {
                 Picker("Preferred target language", selection: $preferences.preferredTargetLanguage) {
                     ForEach(SupportedLanguage.all) { language in
@@ -70,13 +73,23 @@ struct PreferencesView: View {
                 Text("Starts MacOSTranslator automatically when you log in, so the global shortcut is always available.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // M6 acceptance: reset the owner-specified defaults.
+                Button("Reset to defaults") {
+                    preferences.resetToDefaults()
+                }
+                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C.")
+                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, and the double Cmd+C trigger shortcut. Launch at login is left unchanged.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Text("Changes are saved automatically and apply immediately.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 360)
+        .frame(minWidth: 420, idealWidth: 480, maxWidth: .infinity,
+               minHeight: 300, idealHeight: 460, maxHeight: .infinity)
         .alert("Use a cut shortcut?", item: $pendingDestructiveChord) { chord in
             Button("Save \(chord.displayString)") {
                 preferences.triggerChord = chord
