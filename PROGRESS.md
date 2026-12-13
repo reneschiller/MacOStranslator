@@ -19,8 +19,25 @@ owner has accepted it.
 
 ## Current milestone: M3 — Preferences
 
-- Status: done; two owner-reported bugs fixed, pending owner re-acceptance.
-- Owner-reported bugs (found in acceptance testing, both fixed):
+- Status: done; five owner-reported items fixed, pending owner re-acceptance.
+- Owner-reported items from acceptance testing, all fixed:
+  1. **Fallback language is now a preference.** Preferences has a new
+     "Fallback language" picker (default English, persisted like the others).
+     When the source language equals the target, the app now uses: the
+     configured fallback language if it differs from the source; else the
+     preferred target if it differs; else the first other supported language.
+     SPEC.md sections 5 and 9 updated to match.
+  2. **Fixed source can no longer equal the target.** The fixed-source picker in
+     Preferences does not offer the current target language, and changing the
+     target to the fixed source auto-adjusts the fixed source. The
+     auto-detect collision case is still covered by the fallback (unit-tested).
+  3. **Activating the app raises all its windows.** When the app becomes
+     active (menu bar icon click, Open Translator, Preferences…), both the
+     Translator and Preferences windows are brought to the front; opening one
+     window makes it the key window without leaving the other behind.
+  4. "Preferences…" opens its window reliably (fixed earlier).
+  5. Clicking the menu bar icon no longer demotes the translator window
+     (fixed earlier).
   1. **"Preferences…" opened no window.** Cause: it used
      `NSApp.sendAction(showSettingsWindow:)`, which does not reliably reach a
      SwiftUI `Settings` scene from a menu bar app. Fix: Preferences is now a
@@ -49,8 +66,9 @@ owner has accepted it.
   "preferred target" is what the future global shortcut (M5) will translate
   into.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  28 tests green, including new M3 tests for preference defaults, persistence
-  round-trip save/load, unknown-value fallback, and window/preferences sync.
+  33 tests green, including M3 tests for preference defaults, persistence
+  round-trip save/load, unknown-value fallback, window/preferences sync, the
+  fallback-language chain, and the fixed-source != target guard.
 - Known issues:
   - The launch-at-login toggle registers the app as a login item via Apple's
     ServiceManagement; inside unit tests that registration is not possible and
@@ -62,23 +80,33 @@ owner has accepted it.
     first translation may download Apple's on-device model).
   - Not in M3 (later milestones): recordable trigger shortcut (M4/M7),
     always-on-top (M7), history (M7), swap/copy buttons (M6).
-- Owner should check next (re-test after the two bug fixes):
+- Owner should check next (re-test after the fixes):
   1. Download the `m3` release (asset replaced with the fixed build), unzip,
      right-click the app → Open → Open.
-  2. Menu bar icon → **Preferences… opens the settings window** (this was
-     broken before the fix). Switch preferred target to e.g. French, source
-     language to "Fixed language" → Spanish, and turn on "Launch at login".
-  3. Quit the app and relaunch it: Preferences… should still show French /
-     Fixed Spanish / launch at login on, and the translator window should open
-     with French as the target and Spanish preselected as the source.
-  4. With the translator window open, change the target in Preferences… to
+  2. Menu bar icon → **Preferences… opens the settings window**. In the
+     Translation section you now also see **"Fallback language"** (default
+     English). Switch preferred target to e.g. French, source language to
+     "Fixed language" → Spanish, fallback to Japanese, and turn on
+     "Launch at login".
+  3. In Preferences with source mode "Fixed language": the fixed-source
+     picker must **not offer the current target language** (e.g. French when
+     the target is French). Also try setting the target to the fixed source
+     language — the fixed source should change by itself.
+  4. Quit the app and relaunch it: Preferences… should still show French /
+     Fixed Spanish / Japanese / launch at login on, and the translator window
+     should open with French as the target and Spanish preselected as the source.
+  5. Same-language fallback: with fallback Japanese, type English text while the
+     target is English → it should translate into Japanese. Set fallback to
+     English instead → English text with English target should go to the
+     preferred target (French).
+  6. With the translator window open, change the target in Preferences… to
      e.g. Italian — the open window's target dropdown should follow.
-  5. **With the translator window frontmost, click the menu bar icon — the
-     translator window must stay in front** (this was broken before the
-     fix). Then click "Open Translator": the window comes to the front as before.
-  6. Check System Settings → General → Login Items: MacOSTranslator should be
+  7. **Window focus:** with both Translator and Preferences open, click the
+     menu bar icon — both windows stay in front, none left behind. "Open
+     Translator" raises the translator window as before.
+  8. Check System Settings → General → Login Items: MacOSTranslator should be
      listed when the toggle is on.
-  7. On GitHub, open the Actions tab and confirm the build+test workflow ran
+  9. On GitHub, open the Actions tab and confirm the build+test workflow ran
      green on the push.
 
 ## Previous milestone: M2 — Manual translation

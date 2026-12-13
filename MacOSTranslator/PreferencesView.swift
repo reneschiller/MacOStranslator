@@ -14,14 +14,22 @@ struct PreferencesView: View {
                         Text(language.name).tag(language)
                     }
                 }
+                Picker("Fallback language", selection: $preferences.fallbackLanguage) {
+                    ForEach(SupportedLanguage.all) { language in
+                        Text(language.name).tag(language)
+                    }
+                }
+                .help("Used when the source and target language would be the same.")
                 Picker("Source language", selection: $preferences.sourceLanguageMode) {
                     ForEach(SourceLanguageMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
                 if preferences.sourceLanguageMode == .fixed {
+                    // The fixed source must never equal the target language,
+                    // so the current target is not offered here.
                     Picker("Fixed source language", selection: $preferences.fixedSourceLanguage) {
-                        ForEach(SupportedLanguage.all) { language in
+                        ForEach(SupportedLanguage.all.filter { $0 != preferences.preferredTargetLanguage }) { language in
                             Text(language.name).tag(language)
                         }
                     }
@@ -35,7 +43,7 @@ struct PreferencesView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 260)
+        .frame(width: 480, height: 300)
     }
 }
 

@@ -85,7 +85,8 @@ Layout modeled on DeepL / Google Translate:
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Preferred target language | German | Used in Flow A |
-| Source language mode | Auto-detect | Or a fixed language |
+| Source language mode | Auto-detect | Or a fixed language; the fixed source cannot equal the preferred target (the Preferences UI prevents it) |
+| Fallback language | English | Used when the source language (detected or fixed) equals the target language; if it equals the source too, the preferred target is tried next, then the first other supported language |
 | Trigger shortcut | Double Cmd+C | Recordable double-press chord (e.g. double Cmd+C, double Cmd+X); two presses within 500 ms count as one trigger |
 | Floating window (always on top) | Off | Pin the window above others |
 | Launch at login | Off | Needed for shortcut to work anytime |
@@ -120,7 +121,7 @@ Each milestone is one small, testable task for the agentic loop. Do not start th
 
 1. **M1 — Skeleton:** Xcode project named **MacOSTranslator** (SwiftUI, macOS 15), menu bar app with an empty two-pane window, test target, and a GitHub Actions workflow that runs build + tests on every push. Builds with `xcodebuild` and runs.
 2. **M2 — Manual translation:** source/target text panes, language dropdowns (hardcoded supported list), TranslationSession integration, auto-detect source, translate button.
-3. **M3 — Preferences:** Settings scene with target language, source mode, launch-at-login; persisted via AppStorage.
+3. **M3 — Preferences:** Settings scene with target language, source mode, fallback language, launch at login; persisted via AppStorage. The fixed source language cannot be set equal to the preferred target language.
 4. **M4 — Global shortcut:** CGEventTap double-press detection with recordable chord (default double Cmd+C), 500 ms window, pass-through/swallow behavior, Accessibility permission flow with first-run explanation.
 5. **M5 — Text capture:** read clipboard on trigger, detect clipboard change (silently ignore if unchanged), fill source box, translate automatically into preferred target.
 6. **M6 — Polish:** copy button, auto-select result, swap button, window position memory, character count, error states (unsupported language, missing model, missing permission).

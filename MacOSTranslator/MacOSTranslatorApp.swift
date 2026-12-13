@@ -71,10 +71,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    /// Activating the app when the menu opens keeps the app (and its window)
-    /// active while the menu is open instead of demoting the window.
+    /// Activating the app when the menu opens keeps the app (and its windows)
+    /// active while the menu is open instead of demoting them.
     func menuWillOpen(_ menu: NSMenu) {
         NSApp.activate(ignoringOtherApps: true)
+        raiseAppWindows()
+    }
+
+    /// Whenever the app becomes active, bring all of its windows forward so
+    /// none is left behind another app's windows.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        raiseAppWindows()
+    }
+
+    /// Brings all app windows to the front. The window with `focusedIdentifier`
+    /// (if any) becomes the key window; the others are simply raised.
+    private func raiseAppWindows(focusedIdentifier: String? = nil) {
+        for window in NSApp.windows where window.identifier?.rawValue == "translator" || window.identifier?.rawValue == "preferences" {
+            if let focusedIdentifier, window.identifier?.rawValue == focusedIdentifier {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                window.orderFront(nil)
+            }
+        }
     }
 
     @objc private func openTranslator() {
@@ -83,17 +102,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // end up behind other apps' windows. Activate the app and bring the
         // translator window to the front explicitly (M1 behavior).
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "translator" }) {
-            window.makeKeyAndOrderFront(nil)
-        }
+        raiseAppWindows(focusedIdentifier: "translator")
     }
 
     @objc private func openPreferences() {
         openWindow?(id: "preferences")
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "preferences" }) {
-            window.makeKeyAndOrderFront(nil)
-        }
+        raiseAppWindows(focusedIdentifier: "preferences")
     }
 
     @objc private func quit() {

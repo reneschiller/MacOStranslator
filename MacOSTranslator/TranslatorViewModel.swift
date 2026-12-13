@@ -84,12 +84,14 @@ final class TranslatorViewModel: ObservableObject {
     }
 
     /// Picks a target language different from `source` when source == target:
-    /// (1) the preferred target language from the preferences (German by default),
-    /// (2) English, (3) the first supported language that differs from source.
+    /// (1) the configured fallback language (English by default),
+    /// (2) the preferred target language, (3) the first supported language
+    /// that differs from source.
     func fallbackTarget(for source: SupportedLanguage) -> SupportedLanguage {
+        let fallback = preferences.fallbackLanguage
+        if fallback != source { return fallback }
         let preferred = preferences.preferredTargetLanguage
         if preferred != source { return preferred }
-        if .english != source { return .english }
         return SupportedLanguage.all.first { $0 != source }!
     }
 

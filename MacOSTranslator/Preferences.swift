@@ -22,10 +22,10 @@ enum SourceLanguageMode: String, CaseIterable, Identifiable, Sendable {
 /// uses). Every change is written through immediately, and a fresh instance
 /// loaded from the same store sees the saved values (round-trip).
 ///
-/// M3 adds: preferred target language, source language mode, and launch at
-/// login. The translator window reads these on startup and writes back when
-/// the user changes the dropdowns, so the window and the settings stay in
-/// sync. Unit tests create instances with an isolated UserDefaults suite.
+/// M3 adds: preferred target language, source language mode, fallback language,
+/// and launch at login. The translator window reads these on startup and
+/// follows changes made here. Unit tests create instances with an isolated
+/// UserDefaults suite.
 ///
 /// Main-actor isolated: preferences are only ever read and changed from the
 /// UI (translator window, preferences window) and the tests.
@@ -41,12 +41,19 @@ final class Preferences: ObservableObject {
         static let preferredTargetLanguageCode = "preferredTargetLanguageCode"
         static let sourceLanguageMode = "sourceLanguageMode"
         static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
+        static let fallbackLanguageCode = "fallbackLanguageCode"
         static let launchAtLogin = "launchAtLogin"
     }
 
     /// Language translations go into (default: German).
     @Published var preferredTargetLanguage: SupportedLanguage {
-        didSet { defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode) }
+        didSet {
+            defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode)
+            // The fixed source language must never equal the target language.
+            if sourceLanguageMode == .fixed && fixedSourceLanguage == preferredTargetLanguage {
+                fixedSourceLanguage = Self.languageDifferent(from: preferredTargetLanguage, preferring: fallbackLanguage)
+            }
+        }
     }
 
     /// Auto-detect the source language or use a fixed one (default: auto-detect).
@@ -57,6 +64,18 @@ final class Preferences: ObservableObject {
     /// The source language used while `sourceLanguageMode` is `.fixed` (default: English).
     @Published var fixedSourceLanguage: SupportedLanguage {
         didSet { defaults.set(fixedSourceLanguage.code, forKey: Keys.fixedSourceLanguageCode) }
+    }
+
+    /// Language used when the source language equals the target language (default: English).
+    @Published var fallbackLanguage: SupportedLanguage {
+        didSet { defaults.set(fallbackLanguage.code, forKey: Keys.fallbackLanguageCode) }
+    }
+
+    /// A supported language different from `language`, preferring `preferred` when it differs.
+    static func languageDifferent(from language: SupportedLanguage, preferring preferred: SupportedLanguage) -> SupportedLanguage {
+        if preferred != language { return preferred }
+        if .english != language { return .english }
+        return SupportedLanguage.all.first { $0 != language }!
     }
 
     /// Start the app automatically at login (default: off).
@@ -75,6 +94,8 @@ final class Preferences: ObservableObject {
         self.sourceLanguageMode = modeRaw.flatMap { SourceLanguageMode(rawValue: $0) } ?? .autoDetect
         let fixedCode = defaults.string(forKey: Keys.fixedSourceLanguageCode)
         self.fixedSourceLanguage = fixedCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
+        let fallbackCode = defaults.string(forKey: Keys.fallbackLanguageCode)
+        self.fallbackLanguage = fallbackCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
         self.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
     }
 
