@@ -16,7 +16,7 @@ struct PreferencesView: View {
                 }
                 // The fallback must differ from the target, so the current
                 // target is not offered here.
-                Picker("Fallback language", selection: $preferences.fallbackLanguage) {
+                Picker("Fallback target language", selection: $preferences.fallbackLanguage) {
                     ForEach(SupportedLanguage.all.filter { $0 != preferences.preferredTargetLanguage }) { language in
                         Text(language.name).tag(language)
                     }
@@ -43,6 +43,9 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Text("Changes are saved automatically and apply immediately.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .frame(width: 480, height: 300)

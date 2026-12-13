@@ -19,15 +19,23 @@ owner has accepted it.
 
 ## Current milestone: M3 — Preferences
 
-- Status: done; six owner-reported items fixed, pending owner re-acceptance.
+- Status: done; six owner-reported items fixed plus three UI tweaks, pending owner re-acceptance.
+- UI tweaks (latest owner request):
+  - The fallback picker is labeled "Fallback target language" (SPEC.md section 5
+    row label synced to match).
+  - The Preferences window is a standard titled window, so it has the usual
+    red/yellow/green traffic-light buttons including Close (no code change was
+    needed — it was already a regular window, not a borderless panel).
+  - The Preferences page shows the info line "Changes are saved automatically
+    and apply immediately."
 - Owner-reported items from acceptance testing, all fixed:
-  0. **Fallback language must differ from the preferred target.** The
+  0. **Fallback target language must differ from the preferred target.** The
      fallback picker in Preferences no longer offers the current target, and
      changing the target to the fallback auto-moves the fallback to another
      language (same guard pattern as fixed-source != target). The runtime
      fallback chain stays as a safety net. SPEC.md section 5 updated.
-  1. **Fallback language is now a preference.** Preferences has a new
-     "Fallback language" picker (default English, persisted like the others).
+  1. **Fallback target language is now a preference.** Preferences has a new
+     "Fallback target language" picker (default English, persisted like the others).
      When the source language equals the target, the app now uses: the
      configured fallback language if it differs from the source; else the
      preferred target if it differs; else the first other supported language.
@@ -89,8 +97,10 @@ owner has accepted it.
 - Owner should check next (re-test after the fixes):
   1. Download the `m3` release (asset replaced with the fixed build), unzip,
      right-click the app → Open → Open.
-  2. Menu bar icon → **Preferences… opens the settings window**. In the
-     Translation section you now also see **"Fallback language"** (default
+  2. Menu bar icon → **Preferences… opens the settings window** — a normal
+     window with the standard title bar and the red close button; the bottom of
+     the page shows "Changes are saved automatically and apply immediately.".
+     In the Translation section you now also see **"Fallback target language"** (default
      English). Switch preferred target to e.g. French, source language to
      "Fixed language" → Spanish, fallback to Japanese, and turn on
      "Launch at login".
