@@ -12,6 +12,14 @@
 		B00000000000000000000042 /* TranslatorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000042 /* TranslatorState.swift */; };
 		B00000000000000000000043 /* TranslatorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000042 /* TranslatorState.swift */; };
 		B00000000000000000000044 /* MacOSTranslatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000043 /* MacOSTranslatorTests.swift */; };
+		B00000000000000000000050 /* SupportedLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000050 /* SupportedLanguage.swift */; };
+		B00000000000000000000051 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000051 /* TranslationService.swift */; };
+		B00000000000000000000052 /* Debouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000052 /* Debouncer.swift */; };
+		B00000000000000000000053 /* TranslatorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000053 /* TranslatorViewModel.swift */; };
+		B00000000000000000000054 /* SupportedLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000050 /* SupportedLanguage.swift */; };
+		B00000000000000000000055 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000051 /* TranslationService.swift */; };
+		B00000000000000000000056 /* Debouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000052 /* Debouncer.swift */; };
+		B00000000000000000000057 /* TranslatorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000053 /* TranslatorViewModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -31,6 +39,10 @@
 		A00000000000000000000041 /* TranslatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslatorView.swift; sourceTree = "<group>"; };
 		A00000000000000000000042 /* TranslatorState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslatorState.swift; sourceTree = "<group>"; };
 		A00000000000000000000043 /* MacOSTranslatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacOSTranslatorTests.swift; sourceTree = "<group>"; };
+		A00000000000000000000050 /* SupportedLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedLanguage.swift; sourceTree = "<group>"; };
+		A00000000000000000000051 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
+		A00000000000000000000052 /* Debouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Debouncer.swift; sourceTree = "<group>"; };
+		A00000000000000000000053 /* TranslatorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslatorViewModel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +78,10 @@
 				A00000000000000000000040 /* MacOSTranslatorApp.swift */,
 				A00000000000000000000041 /* TranslatorView.swift */,
 				A00000000000000000000042 /* TranslatorState.swift */,
+				A00000000000000000000050 /* SupportedLanguage.swift */,
+				A00000000000000000000051 /* TranslationService.swift */,
+				A00000000000000000000052 /* Debouncer.swift */,
+				A00000000000000000000053 /* TranslatorViewModel.swift */,
 			);
 			path = MacOSTranslator;
 			sourceTree = "<group>";
@@ -179,6 +195,10 @@
 				B00000000000000000000040 /* MacOSTranslatorApp.swift in Sources */,
 				B00000000000000000000041 /* TranslatorView.swift in Sources */,
 				B00000000000000000000042 /* TranslatorState.swift in Sources */,
+				B00000000000000000000050 /* SupportedLanguage.swift in Sources */,
+				B00000000000000000000051 /* TranslationService.swift in Sources */,
+				B00000000000000000000052 /* Debouncer.swift in Sources */,
+				B00000000000000000000053 /* TranslatorViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -188,6 +208,10 @@
 			files = (
 				B00000000000000000000044 /* MacOSTranslatorTests.swift in Sources */,
 				B00000000000000000000043 /* TranslatorState.swift in Sources */,
+				B00000000000000000000054 /* SupportedLanguage.swift in Sources */,
+				B00000000000000000000055 /* TranslationService.swift in Sources */,
+				B00000000000000000000056 /* Debouncer.swift in Sources */,
+				B00000000000000000000057 /* TranslatorViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

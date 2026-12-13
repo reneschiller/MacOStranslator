@@ -1,29 +1,62 @@
 import SwiftUI
 
-/// The translator window: two equal panes side by side — source text on the
-/// left, translation on the right. For milestone M1 both panes are empty
-/// placeholders; real text and translation arrive in M2.
+/// The translator window: source and target language dropdowns on top, two
+/// equal panes below — editable source text on the left, the translation on
+/// the right. A "Translate" button translates immediately; the app also
+/// translates automatically ~0.5 s after the user stops typing (M2).
 struct TranslatorView: View {
-    @State private var state = TranslatorState()
+    @StateObject private var viewModel = TranslatorViewModel(service: SystemTranslationService())
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Source")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                TextEditor(text: $state.sourceText)
-            }
-            .frame(minWidth: 0)
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Picker("Source language", selection: $viewModel.sourceLanguage) {
+                    Text("Detect language").tag(SupportedLanguage?.none)
+                    ForEach(SupportedLanguage.all) { language in
+                        Text(language.name).tag(SupportedLanguage?.some(language))
+                    }
+                }
+                .frame(maxWidth: .infinity)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Translation")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(state.translation)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                Picker("Target language", selection: $viewModel.targetLanguage) {
+                    ForEach(SupportedLanguage.all) { language in
+                        Text(language.name).tag(language)
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(minWidth: 0)
+
+            HSplitView {
+                VStack(alignment: .leading, spacing: 4) {
+                    TextEditor(text: $viewModel.sourceText)
+                        .font(.body)
+                    HStack {
+                        Text(viewModel.detectedLanguage.map { "Detected: \($0.name)" } ?? "")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        if viewModel.isTranslating {
+                            ProgressView()
+                                .scaleEffect(0.7)
+                        }
+                        Button("Translate") {
+                            Task { await viewModel.translateNow() }
+                        }
+                        .keyboardShortcut(.defaultAction)
+                    }
+                }
+                .frame(minWidth: 0)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    ScrollView {
+                        let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
+                        Text(output)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .textSelection(.enabled)
+                    }
+                }
+                .frame(minWidth: 0)
+            }
         }
         .padding(8)
     }

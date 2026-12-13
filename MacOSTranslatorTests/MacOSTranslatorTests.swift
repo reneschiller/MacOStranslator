@@ -1,10 +1,34 @@
 import XCTest
 
-/// Unit tests for the M1 skeleton.
+/// Unit tests for the app.
 ///
-/// TranslatorState.swift is compiled directly into this test target, so no
-/// app host or import of the app module is needed.
+/// The files under test (SupportedLanguage, TranslationService, Debouncer,
+/// TranslatorViewModel, TranslatorState) are compiled directly into this test
+/// target, so no app host or import of the app module is needed. The real
+/// Translation framework is replaced by `MockTranslationService`.
+
+/// Stand-in for the real on-device translation engine: returns a canned
+/// result and records every call so tests can verify what was requested.
+final class MockTranslationService: TranslationService, @unchecked Sendable {
+    var result = "Mock translation"
+    var detected: SupportedLanguage?
+    var error: Error?
+    private(set) var calls: [(text: String, source: SupportedLanguage?, target: SupportedLanguage)] = []
+
+    func translate(text: String, from source: SupportedLanguage?, to target: SupportedLanguage) async throws -> String {
+        calls.append((text, source, target))
+        if let error { throw error }
+        return result
+    }
+
+    func detectLanguage(for text: String) -> SupportedLanguage? {
+        detected
+    }
+}
+
 final class MacOSTranslatorTests: XCTestCase {
+
+    // MARK: - M1 skeleton
 
     func testInitialStateHasTwoEmptyPanes() {
         let state = TranslatorState()
@@ -17,5 +41,140 @@ final class MacOSTranslatorTests: XCTestCase {
         state.sourceText = "Hello"
         XCTAssertEqual(state.sourceText, "Hello")
         XCTAssertEqual(state.translation, "", "Editing the source pane must not touch the translation pane")
+    }
+
+    // MARK: - M2: supported language list
+
+    func testSupportedLanguagesContainCoreOnDeviceLanguages() {
+        let codes = SupportedLanguage.all.map(\.code)
+        let expected = ["de", "en", "fr", "es", "it", "nl", "pl", "ru", "pt", "tr",
+                        "ar", "hi", "id", "ja", "ko", "zh-Hans", "th", "uk", "vi"]
+        for code in expected {
+            XCTAssertTrue(codes.contains(code), "Supported language list is missing \(code)")
+        }
+    }
+
+    func testSupportedLanguagesAreUniqueAndNamed() {
+        let codes = SupportedLanguage.all.map(\.code)
+        XCTAssertEqual(codes.count, Set(codes).count, "Language codes must be unique")
+        XCTAssertTrue(SupportedLanguage.all.allSatisfy { !$0.name.isEmpty }, "Every language needs a display name")
+    }
+
+    func testLanguageLookupByCode() {
+        XCTAssertEqual(SupportedLanguage.with(code: "de")?.name, "German")
+        XCTAssertEqual(SupportedLanguage.with(code: "en")?.name, "English")
+        XCTAssertNil(SupportedLanguage.with(code: "xx"), "Unknown codes must not resolve to a language")
+    }
+
+    // MARK: - M2: mock translation service
+
+    func testMockServiceReturnsCannedTranslationAndRecordsCall() async throws {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        let result = try await mock.translate(text: "Hello world", from: nil, to: .init(code: "de", name: "German"))
+        XCTAssertEqual(result, "Hallo Welt")
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].text, "Hello world")
+        XCTAssertNil(mock.calls[0].source, "nil source means auto-detect")
+        XCTAssertEqual(mock.calls[0].target.code, "de")
+    }
+
+    func testMockServiceCanThrow() async {
+        let mock = MockTranslationService()
+        mock.error = TranslationError.modelUnavailable
+        do {
+            _ = try await mock.translate(text: "Hello", from: nil, to: .init(code: "de", name: "German"))
+            XCTFail("Expected the mock to throw")
+        } catch let error as TranslationError {
+            XCTAssertEqual(error, .modelUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    // MARK: - M2: view model with mock service
+
+    @MainActor
+    func testTranslateNowFillsTranslationAndDetectedLanguage() async {
+        let mock = MockTranslationService()
+        mock.result = "Bonjour le monde"
+        mock.detected = .init(code: "en", name: "English")
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.translation, "Bonjour le monde")
+        XCTAssertEqual(viewModel.detectedLanguage?.code, "en", "Auto-detect should report the detected source language")
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testTranslateNowWithEmptyTextClearsTranslationWithoutCallingService() async {
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock)
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertEqual(mock.calls.count, 0, "Empty text must not reach the translation service")
+    }
+
+    @MainActor
+    func testTranslateNowSurfacesServiceError() async {
+        let mock = MockTranslationService()
+        mock.error = TranslationError.translationFailed
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.sourceText = "Hello"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertNotNil(viewModel.errorMessage)
+    }
+
+    // MARK: - M2: auto-translate debounce timing
+
+    func testDebouncerRunsActionOnlyOnceForRapidCalls() async {
+        let exp = expectation(description: "debounced action ran exactly once")
+        exp.expectedFulfillmentCount = 1
+        exp.assertForOverFulfill = true
+        let debouncer = Debouncer(delay: 0.3)
+        debouncer.schedule { exp.fulfill() }
+        debouncer.schedule { exp.fulfill() }
+        debouncer.schedule { exp.fulfill() }
+        await fulfillment(of: [exp], timeout: 2.0)
+    }
+
+    func testDebouncerDoesNotFireBeforeDelay() async {
+        final class Flag: @unchecked Sendable {
+            private var value = false
+            private let lock = NSLock()
+            func set() { lock.lock(); value = true; lock.unlock() }
+            func get() -> Bool { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let flag = Flag()
+        let debouncer = Debouncer(delay: 0.3)
+        debouncer.schedule { flag.set() }
+        try? await Task.sleep(nanoseconds: 150_000_000) // 0.15 s < 0.3 s delay
+        XCTAssertFalse(flag.get(), "Action must not run before the debounce delay elapsed")
+        try? await Task.sleep(nanoseconds: 400_000_000) // now past the delay
+        XCTAssertTrue(flag.get(), "Action must run once the debounce delay has elapsed")
+    }
+
+    @MainActor
+    func testAutoTranslateFiresOnceAfterTypingStops() async {
+        let mock = MockTranslationService()
+        mock.result = "Auto result"
+        let viewModel = TranslatorViewModel(service: mock, debouncer: Debouncer(delay: 0.3))
+        // Simulate rapid typing: three changes within the debounce window.
+        viewModel.sourceText = "H"
+        viewModel.sourceText = "He"
+        viewModel.sourceText = "Hello"
+        // Wait until the debounced translation lands (well past the delay).
+        let deadline = Date().addingTimeInterval(2.0)
+        while viewModel.translation.isEmpty && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(viewModel.translation, "Auto result", "Auto-translate should fire after typing stops")
+        // Give any wrongly-scheduled extra work a chance to run, then verify
+        // the three rapid edits collapsed into a single translation call.
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(mock.calls.count, 1, "Rapid edits must collapse into one translation, not three")
+        XCTAssertEqual(mock.calls[0].text, "Hello", "Only the final text should be translated")
     }
 }
