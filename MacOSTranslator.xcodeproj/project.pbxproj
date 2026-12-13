@@ -28,6 +28,8 @@
 		B00000000000000000000072 /* GlobalShortcutMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000072 /* GlobalShortcutMonitor.swift */; };
 		B00000000000000000000073 /* ShortcutChord.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000070 /* ShortcutChord.swift */; };
 		B00000000000000000000074 /* DoublePressDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000071 /* DoublePressDetector.swift */; };
+		B00000000000000000000080 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ShortcutRecorder.swift */; };
+		B00000000000000000000081 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ShortcutRecorder.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -56,6 +58,7 @@
 		A00000000000000000000070 /* ShortcutChord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutChord.swift; sourceTree = "<group>"; };
 		A00000000000000000000071 /* DoublePressDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoublePressDetector.swift; sourceTree = "<group>"; };
 		A00000000000000000000072 /* GlobalShortcutMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutMonitor.swift; sourceTree = "<group>"; };
+		A00000000000000000000080 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -100,6 +103,7 @@
 				A00000000000000000000070 /* ShortcutChord.swift */,
 				A00000000000000000000071 /* DoublePressDetector.swift */,
 				A00000000000000000000072 /* GlobalShortcutMonitor.swift */,
+				A00000000000000000000080 /* ShortcutRecorder.swift */,
 			);
 			path = MacOSTranslator;
 			sourceTree = "<group>";
@@ -222,6 +226,7 @@
 				B00000000000000000000070 /* ShortcutChord.swift in Sources */,
 				B00000000000000000000071 /* DoublePressDetector.swift in Sources */,
 				B00000000000000000000072 /* GlobalShortcutMonitor.swift in Sources */,
+				B00000000000000000000080 /* ShortcutRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -238,6 +243,7 @@
 				B00000000000000000000061 /* Preferences.swift in Sources */,
 				B00000000000000000000073 /* ShortcutChord.swift in Sources */,
 				B00000000000000000000074 /* DoublePressDetector.swift in Sources */,
+				B00000000000000000000081 /* ShortcutRecorder.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

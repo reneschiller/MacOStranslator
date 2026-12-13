@@ -154,19 +154,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         NSApp.activate(ignoringOtherApps: true)
         updateShortcutMonitoring()
-        raiseAppWindows()
+        raiseVisibleAppWindows()
     }
 
-    /// Whenever the app becomes active, bring all of its windows forward so
+    /// Whenever the app becomes active, bring its open windows forward so
     /// none is left behind another app's windows.
     func applicationDidBecomeActive(_ notification: Notification) {
-        raiseAppWindows()
+        raiseVisibleAppWindows()
     }
 
-    /// Brings all app windows to the front. The window with `focusedIdentifier`
-    /// (if any) becomes the key window; the others are simply raised.
-    private func raiseAppWindows(focusedIdentifier: String? = nil) {
-        for window in NSApp.windows where window.identifier?.rawValue == "translator" || window.identifier?.rawValue == "preferences" {
+    /// Brings the app's windows that are already on screen to the front. A
+    /// window the user closed is no longer visible and must NOT be reopened
+    /// (owner-reported bug: closing Preferences, then triggering the shortcut
+    /// re-opened it). The window with `focusedIdentifier` (if any) becomes
+    /// the key window; the others are simply raised.
+    private func raiseVisibleAppWindows(focusedIdentifier: String? = nil) {
+        for window in NSApp.windows
+        where window.isVisible
+            && (window.identifier?.rawValue == "translator" || window.identifier?.rawValue == "preferences") {
             if let focusedIdentifier, window.identifier?.rawValue == focusedIdentifier {
                 window.makeKeyAndOrderFront(nil)
             } else {
@@ -175,19 +180,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Raises exactly one of the app's windows, and only if it exists.
+    private func raiseAppWindow(_ identifier: String) {
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == identifier }) else { return }
+        window.makeKeyAndOrderFront(nil)
+    }
+
     @objc private func openTranslator() {
         openWindow?(id: "translator")
         // A menu bar app is not the active app, so the freshly opened window can
         // end up behind other apps' windows. Activate the app and bring the
-        // translator window to the front explicitly (M1 behavior).
+        // translator window to the front explicitly (M1 behavior). Only the
+        // translator window is touched: the shortcut trigger and this menu item
+        // must never reopen a Preferences window the user closed.
         NSApp.activate(ignoringOtherApps: true)
-        raiseAppWindows(focusedIdentifier: "translator")
+        raiseAppWindow("translator")
     }
 
     @objc private func openPreferences() {
         openWindow?(id: "preferences")
         NSApp.activate(ignoringOtherApps: true)
-        raiseAppWindows(focusedIdentifier: "preferences")
+        raiseAppWindow("preferences")
     }
 
     @objc private func quit() {

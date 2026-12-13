@@ -653,4 +653,84 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(prefs.triggerChord, .default, "A missing stored chord must fall back to double Cmd+C")
     }
 
+    // MARK: - M4 (owner-reported fix): record-and-apply
+
+    func testRecordedKeyPressWithoutCommandIsNotAChord() {
+        XCTAssertNil(ShortcutChord(recordedKeyCode: ShortcutChord.KeyCode.ansiC, modifierFlags: 0),
+                     "A plain key press without Command must not become a chord")
+        XCTAssertNil(ShortcutChord(recordedKeyCode: ShortcutChord.KeyCode.ansiC, modifierFlags: ModifierFlag.option.rawValue),
+                     "Option+C without Command must not become a chord")
+    }
+
+    func testRecordedKeyPressWithCommandBecomesChordAndStripsNoiseBits() {
+        // Device-specific flag bits (e.g. 1<<23 "device event" bits) must not leak in.
+        let raw = ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue | (1 << 23)
+        guard let chord = ShortcutChord(recordedKeyCode: 0x01, modifierFlags: raw) else {
+            return XCTFail("Cmd+Shift+S must be a recordable chord")
+        }
+        XCTAssertEqual(chord.keyCode, 0x01)
+        XCTAssertEqual(chord.modifiers, ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
+        XCTAssertEqual(chord.displayString, "⇧⌘S")
+        XCTAssertFalse(chord.isDestructive)
+    }
+
+    func testEscapePressIsNotAChord() {
+        XCTAssertNil(ShortcutChord(recordedKeyCode: ShortcutChord.escapeKeyCode,
+                                  modifierFlags: ModifierFlag.command.rawValue),
+                     "Escape cancels recording and must not become a chord")
+    }
+
+    func testRecordedCmdXIsFlaggedForTheWarning() {
+        guard let chord = ShortcutChord(recordedKeyCode: ShortcutChord.KeyCode.ansiX,
+                                        modifierFlags: ModifierFlag.command.rawValue) else {
+            return XCTFail("Cmd+X must be recordable")
+        }
+        XCTAssertTrue(chord.isDestructive, "A recorded Cmd+X chord must trigger the cut warning before it is saved")
+    }
+
+    @MainActor
+    func testRecorderDeliversRecordedChordExactlyOnce() {
+        // Regression test for the M4 bug: the recorder cleared its callback
+        // before invoking it, so a recorded chord never reached the Preferences.
+        let recorder = ShortcutRecorder()
+        var received: [ShortcutChord] = []
+        recorder.onCapture = { received.append($0) }
+        let chord = ShortcutChord(recordedKeyCode: 0x01, modifierFlags: ModifierFlag.command.rawValue)!
+        recorder.accept(chord)
+        XCTAssertEqual(received, [chord], "The recorded chord must be delivered to the callback")
+        XCTAssertFalse(recorder.isRecording, "Recording must stop after a capture")
+        recorder.accept(chord)
+        XCTAssertEqual(received.count, 1, "The chord must be delivered exactly once, not twice")
+    }
+
+    @MainActor
+    func testRecordAndApplyPersistsAndDrivesTheDetector() async {
+        // End-to-end at the logic level: record a chord, apply it to the
+        // preferences, reload from storage, and the double-press detector
+        // configured with the reloaded chord must fire on a double press.
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        guard let recorded = ShortcutChord(recordedKeyCode: 0x01, // S
+                                           modifierFlags: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue) else {
+            return XCTFail("Cmd+Shift+S must be recordable")
+        }
+        prefs.triggerChord = recorded // what the Preferences window does on capture
+
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloaded.triggerChord, recorded, "The recorded chord must persist across a reload")
+        XCTAssertEqual(reloaded.triggerChord.displayString, "⇧⌘S")
+
+        // The global monitor follows the preference and uses the reloaded chord.
+        let detector = DoublePressDetector(chord: reloaded.triggerChord, window: 0.5)
+        let mods = ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue
+        XCTAssertEqual(detector.process(KeyPress(keyCode: 0x01, modifiers: mods, timestamp: 2000.0)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(keyCode: 0x01, modifiers: mods, timestamp: 2000.2)), .swallowAndTrigger,
+                       "Double Cmd+Shift+S must trigger after the reloaded chord is applied")
+        // The old default chord no longer triggers.
+        let detector2 = DoublePressDetector(chord: reloaded.triggerChord, window: 0.5)
+        detector2.process(KeyPress(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: ModifierFlag.command.rawValue, timestamp: 3000.0))
+        XCTAssertEqual(detector2.process(KeyPress(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: ModifierFlag.command.rawValue, timestamp: 3000.2)), .passThrough,
+                       "The old chord (Cmd+C) must no longer trigger after re-recording")
+    }
+
 }

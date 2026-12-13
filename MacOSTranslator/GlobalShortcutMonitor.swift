@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import CoreGraphics
 import ApplicationServices
+// ShortcutRecorder lives in ShortcutRecorder.swift (also compiled into the test target).
 
 /// Thin wrapper over macOS Accessibility trust (the permission the global
 /// keyboard hook needs). Kept separate so the rest of the app never touches
@@ -139,50 +140,5 @@ final class CGEventTapShortcutMonitor: GlobalShortcutMonitoring {
         case .swallowAndTrigger:
             return nil // swallow the second press
         }
-    }
-}
-
-/// Captures the next Command-based key press, used by the Preferences window
-/// to record a new trigger chord. Local monitor, so it only works while the
-/// Preferences window is active — which is exactly the recording flow.
-@MainActor
-final class ShortcutRecorder: ObservableObject {
-    @Published private(set) var isRecording = false
-    private var localMonitor: Any?
-    private var onCapture: ((ShortcutChord) -> Void)?
-
-    /// Starts recording; `onCapture` fires once with the recorded chord.
-    /// Only Command-based chords are accepted (a plain key press is passed
-    /// through untouched). Escape cancels the recording.
-    func start(onCapture: @escaping (ShortcutChord) -> Void) {
-        guard !isRecording else { return }
-        self.onCapture = onCapture
-        isRecording = true
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.isRecording else { return event }
-            if event.keyCode == 0x35 { // Escape
-                self.stop()
-                return nil
-            }
-            let mods = event.modifierFlags
-                .intersection([.command, .option, .control, .shift])
-                .rawValue
-            guard mods & ModifierFlag.command.rawValue != 0 else {
-                return event // no Command held: not a chord, let it through
-            }
-            let chord = ShortcutChord(keyCode: event.keyCode, modifiers: mods)
-            self.stop()
-            self.onCapture?(chord)
-            return nil // swallow the recorded key so it does not type anywhere
-        }
-    }
-
-    func stop() {
-        if let monitor = localMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
-        localMonitor = nil
-        isRecording = false
-        onCapture = nil
     }
 }

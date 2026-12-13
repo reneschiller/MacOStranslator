@@ -24,8 +24,32 @@ struct ShortcutChord: Equatable, Sendable {
     /// Bitmask of `ModifierFlag` raw values, e.g. command = 0x100000.
     let modifiers: UInt
 
+    init(keyCode: UInt16, modifiers: UInt) {
+        self.keyCode = keyCode
+        self.modifiers = modifiers
+    }
+
     /// The default trigger: double Command+C (like DeepL).
     static let `default` = ShortcutChord(keyCode: KeyCode.ansiC, modifiers: ModifierFlag.command.rawValue)
+
+    /// Carbon key code of the Escape key (cancels shortcut recording).
+    static let escapeKeyCode: UInt16 = 0x35
+
+    /// Builds a chord from a raw key-press, as captured by the shortcut
+    /// recorder. Returns nil when the press is not a recordable chord:
+    /// Escape (cancels recording) or any press without the Command key.
+    /// Only the four modifier keys are kept; device-specific flag bits are
+    /// stripped. Pure and unit-tested.
+    init?(recordedKeyCode keyCode: UInt16, modifierFlags: UInt) {
+        guard keyCode != ShortcutChord.escapeKeyCode else { return nil }
+        let relevant = ModifierFlag.command.rawValue
+            | ModifierFlag.option.rawValue
+            | ModifierFlag.control.rawValue
+            | ModifierFlag.shift.rawValue
+        let mods = modifierFlags & relevant
+        guard mods & ModifierFlag.command.rawValue != 0 else { return nil }
+        self.init(keyCode: keyCode, modifiers: mods)
+    }
 
     /// ANSI key codes (Carbon `kVK_ANSI_*`) for the keys a chord can use.
     enum KeyCode {
