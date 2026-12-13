@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 
 /// Unit tests for the app.
 ///
@@ -496,52 +497,111 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertNil(viewModel.errorMessage)
     }
 
-    // MARK: - M4: shortcut chord model
+
+    // MARK: - M4: shortcut chord model (character-based, layout-safe)
 
     func testDefaultChordIsCommandC() {
         let chord = ShortcutChord.default
-        XCTAssertEqual(chord.keyCode, ShortcutChord.KeyCode.ansiC)
+        XCTAssertEqual(chord.key, "C")
         XCTAssertEqual(chord.modifiers, ModifierFlag.command.rawValue)
         XCTAssertEqual(chord.displayString, "⌘C")
         XCTAssertFalse(chord.isDestructive, "Cmd+C only copies, it does not cut")
     }
 
     func testCommandXChordIsDestructive() {
-        let chord = ShortcutChord(keyCode: ShortcutChord.KeyCode.ansiX, modifiers: ModifierFlag.command.rawValue)
+        let chord = ShortcutChord(key: "X", modifiers: ModifierFlag.command.rawValue)
         XCTAssertTrue(chord.isDestructive, "Cmd+X cuts the selection, so it must be flagged as destructive")
         XCTAssertEqual(chord.displayString, "⌘X")
     }
 
     func testPlainXWithoutCommandIsNotDestructive() {
-        let chord = ShortcutChord(keyCode: ShortcutChord.KeyCode.ansiX, modifiers: 0)
+        let chord = ShortcutChord(key: "X", modifiers: 0)
         XCTAssertFalse(chord.isDestructive, "Only the Command-based chord cuts")
     }
 
     func testChordMatchingRequiresKeyAndModifier() {
         let chord = ShortcutChord.default // Cmd+C
-        XCTAssertTrue(chord.matches(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: ModifierFlag.command.rawValue))
-        XCTAssertTrue(chord.matches(keyCode: ShortcutChord.KeyCode.ansiC,
-                                    modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue),
+        XCTAssertTrue(chord.matches(key: "C", modifiers: ModifierFlag.command.rawValue))
+        XCTAssertTrue(chord.matches(key: "c", modifiers: ModifierFlag.command.rawValue),
+                      "Matching is case-insensitive")
+        XCTAssertTrue(chord.matches(key: "C",
+                                   modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue),
                      "Extra held modifiers must not break the match")
-        XCTAssertFalse(chord.matches(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: 0),
+        XCTAssertFalse(chord.matches(key: "C", modifiers: 0),
                       "Plain C without Command must not match a Cmd+C chord")
-        XCTAssertFalse(chord.matches(keyCode: ShortcutChord.KeyCode.ansiX, modifiers: ModifierFlag.command.rawValue),
+        XCTAssertFalse(chord.matches(key: "X", modifiers: ModifierFlag.command.rawValue),
                       "Cmd+X must not match a Cmd+C chord")
-        XCTAssertFalse(chord.matches(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: ModifierFlag.option.rawValue),
+        XCTAssertFalse(chord.matches(key: "C", modifiers: ModifierFlag.option.rawValue),
                       "Option+C must not match a Cmd+C chord")
     }
 
     func testChordDisplayStringShowsModifiers() {
-        let chord = ShortcutChord(keyCode: 0x00, // A
-                                 modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
+        let chord = ShortcutChord(key: "A", modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
         XCTAssertEqual(chord.displayString, "⇧⌘A")
+    }
+
+    // MARK: - M4: layout-correct recording (owner-reported QWERTZ bug)
+
+    func testRecordedChordUsesTheRealCharacterNotTheHardwareKeyCode() {
+        // On German QWERTZ the key labeled Y sits at hardware code 0x06 (the US
+        // Z position) and produces the character "y". The chord must record "Y".
+        guard let chord = ShortcutChord(recordedCharacter: "y", keyCode: 0x06,
+                                        modifierFlags: ModifierFlag.command.rawValue) else {
+            return XCTFail("Cmd+Y on QWERTZ must be recordable")
+        }
+        XCTAssertEqual(chord.key, "Y", "The recorded key must be the typed character, not the hardware code")
+        XCTAssertEqual(chord.displayString, "⌘Y")
+    }
+
+    func testRecordedKeyPressWithoutCommandIsNotAChord() {
+        XCTAssertNil(ShortcutChord(recordedCharacter: "c", keyCode: 0x08, modifierFlags: 0),
+                     "A plain key press without Command must not become a chord")
+        XCTAssertNil(ShortcutChord(recordedCharacter: "c", keyCode: 0x08, modifierFlags: ModifierFlag.option.rawValue),
+                     "Option+C without Command must not become a chord")
+    }
+
+    func testRecordedKeyPressWithCommandBecomesChordAndStripsNoiseBits() {
+        // Device-specific flag bits (e.g. 1<<23) must not leak into the chord.
+        let raw = ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue | (1 << 23)
+        guard let chord = ShortcutChord(recordedCharacter: "s", keyCode: 0x01, modifierFlags: raw) else {
+            return XCTFail("Cmd+Shift+S must be a recordable chord")
+        }
+        XCTAssertEqual(chord.key, "S")
+        XCTAssertEqual(chord.modifiers, ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
+        XCTAssertEqual(chord.displayString, "⇧⌘S")
+        XCTAssertFalse(chord.isDestructive)
+    }
+
+    func testEscapePressIsNotAChord() {
+        XCTAssertNil(ShortcutChord(recordedCharacter: "\u{1B}", keyCode: ShortcutChord.escapeKeyCode,
+                                  modifierFlags: ModifierFlag.command.rawValue),
+                     "Escape cancels recording and must not become a chord")
+    }
+
+    func testRecordedCmdXIsFlaggedForTheWarning() {
+        guard let chord = ShortcutChord(recordedCharacter: "x", keyCode: 0x07,
+                                        modifierFlags: ModifierFlag.command.rawValue) else {
+            return XCTFail("Cmd+X must be recordable")
+        }
+        XCTAssertTrue(chord.isDestructive, "A recorded Cmd+X chord must trigger the cut warning before it is saved")
+    }
+
+    func testSpecialKeyFallsBackToSensibleLabel() {
+        // Function keys produce private-use characters (0xF700–0xF8FF); the
+        // chord falls back to a label based on the hardware code.
+        guard let chord = ShortcutChord(recordedCharacter: "\u{F704}", keyCode: 0x63,
+                                        modifierFlags: ModifierFlag.command.rawValue) else {
+            return XCTFail("Cmd+F5 must be recordable")
+        }
+        XCTAssertEqual(chord.key, "Key 99", "Non-letter keys get a readable fallback label")
+        XCTAssertEqual(chord.displayString, "⌘Key 99")
     }
 
     // MARK: - M4: double-press state machine
 
     func testFirstPressPassesThrough() {
         let detector = DoublePressDetector(chord: .default)
-        let decision = detector.process(KeyPress(keyCode: ShortcutChord.KeyCode.ansiC,
+        let decision = detector.process(KeyPress(key: "C",
                                                   modifiers: ModifierFlag.command.rawValue,
                                                   timestamp: 1000.0))
         XCTAssertEqual(decision, .passThrough, "The first press must always pass through (normal copy)")
@@ -550,76 +610,81 @@ final class MacOSTranslatorTests: XCTestCase {
     func testSecondPressWithinWindowIsSwallowedAndTriggers() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let c = ShortcutChord.KeyCode.ansiC
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.0)), .passThrough)
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.3)), .swallowAndTrigger,
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.3)), .swallowAndTrigger,
                        "A second press 300 ms later is inside the 500 ms window: swallow + trigger")
     }
 
     func testPressExactlyAtWindowBoundaryTriggers() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let c = ShortcutChord.KeyCode.ansiC
-        detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.0))
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.5)), .swallowAndTrigger,
+        detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0))
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.5)), .swallowAndTrigger,
                        "Two presses exactly 500 ms apart are within the window")
     }
 
     func testSecondPressOutsideWindowPassesThroughAndStartsNewPair() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let c = ShortcutChord.KeyCode.ansiC
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.0)), .passThrough)
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.7)), .passThrough,
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.7)), .passThrough,
                        "700 ms later is outside the window: pass through, and it becomes the new first press")
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.9)), .swallowAndTrigger,
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.9)), .swallowAndTrigger,
                        "200 ms after the new first press triggers normally")
     }
 
     func testNonMatchingKeyPassesThroughAndDoesNotDisturbTiming() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let c = ShortcutChord.KeyCode.ansiC
-        detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.0))
+        detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0))
         // An unrelated key in between: passes through, must not reset the window.
-        XCTAssertEqual(detector.process(KeyPress(keyCode: 0x00, modifiers: 0, timestamp: 1000.2)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "A", modifiers: 0, timestamp: 1000.2)), .passThrough)
         // A different chord (Cmd+X) in between: also just passes through.
-        XCTAssertEqual(detector.process(KeyPress(keyCode: ShortcutChord.KeyCode.ansiX, modifiers: cmd, timestamp: 1000.3)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "X", modifiers: cmd, timestamp: 1000.3)), .passThrough)
         // Still inside the original 500 ms window.
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.4)), .swallowAndTrigger)
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.4)), .swallowAndTrigger)
+    }
+
+    func testLayoutEquivalentKeysMatchConsistently() {
+        // The same physical key produces different characters per layout; the
+        // detector compares characters, and both recorder and tap normalize.
+        let detector = DoublePressDetector(chord: ShortcutChord(key: "Y", modifiers: ModifierFlag.command.rawValue), window: 0.5)
+        let cmd = ModifierFlag.command.rawValue
+        XCTAssertEqual(detector.process(KeyPress(key: "Y", modifiers: cmd, timestamp: 1000.0)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "y", modifiers: cmd, timestamp: 1000.2)), .swallowAndTrigger,
+                       "Lowercase 'y' (as produced by the layout) must match the recorded 'Y'")
+        XCTAssertEqual(detector.process(KeyPress(key: "Z", modifiers: cmd, timestamp: 1000.4)), .passThrough,
+                       "A different character must not match")
     }
 
     func testAfterTriggerTheNextPressStartsFresh() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let c = ShortcutChord.KeyCode.ansiC
-        detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.0))
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.2)), .swallowAndTrigger)
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.4)), .passThrough,
+        detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0))
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.2)), .swallowAndTrigger)
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.4)), .passThrough,
                        "After a trigger, the next press is a fresh first press and passes through")
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.6)), .swallowAndTrigger,
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.6)), .swallowAndTrigger,
                        "...and the press after that triggers again")
     }
 
     func testDetectorUsesUpdatedChord() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let x = ShortcutChord.KeyCode.ansiX
         // Before the change, Cmd+X is not the chord.
-        XCTAssertEqual(detector.process(KeyPress(keyCode: x, modifiers: cmd, timestamp: 1000.0)), .passThrough)
-        detector.setChord(ShortcutChord(keyCode: x, modifiers: cmd))
+        XCTAssertEqual(detector.process(KeyPress(key: "X", modifiers: cmd, timestamp: 1000.0)), .passThrough)
+        detector.setChord(ShortcutChord(key: "X", modifiers: cmd))
         // After re-recording to Cmd+X, two presses trigger.
-        XCTAssertEqual(detector.process(KeyPress(keyCode: x, modifiers: cmd, timestamp: 1000.2)), .passThrough)
-        XCTAssertEqual(detector.process(KeyPress(keyCode: x, modifiers: cmd, timestamp: 1000.4)), .swallowAndTrigger)
+        XCTAssertEqual(detector.process(KeyPress(key: "X", modifiers: cmd, timestamp: 1000.2)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "X", modifiers: cmd, timestamp: 1000.4)), .swallowAndTrigger)
     }
 
     func testResetForgetsPendingFirstPress() {
         let detector = DoublePressDetector(chord: .default, window: 0.5)
         let cmd = ModifierFlag.command.rawValue
-        let c = ShortcutChord.KeyCode.ansiC
-        detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.0))
+        detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0))
         detector.reset()
-        XCTAssertEqual(detector.process(KeyPress(keyCode: c, modifiers: cmd, timestamp: 1000.1)), .passThrough,
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.1)), .passThrough,
                        "After a reset, a press is a first press again, not a trigger")
     }
 
@@ -636,10 +701,10 @@ final class MacOSTranslatorTests: XCTestCase {
     func testTriggerChordRoundTripsThroughUserDefaults() {
         let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
         let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        prefs.triggerChord = ShortcutChord(keyCode: ShortcutChord.KeyCode.ansiX,
-                                           modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
+        prefs.triggerChord = ShortcutChord(key: "X",
+                                             modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
         let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        XCTAssertEqual(reloaded.triggerChord.keyCode, ShortcutChord.KeyCode.ansiX)
+        XCTAssertEqual(reloaded.triggerChord.key, "X")
         XCTAssertEqual(reloaded.triggerChord.modifiers, ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
         XCTAssertTrue(reloaded.triggerChord.isDestructive)
     }
@@ -647,46 +712,13 @@ final class MacOSTranslatorTests: XCTestCase {
     @MainActor
     func testUnknownStoredChordFallsBackToDefault() {
         let defaults = UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!
-        defaults.set(0, forKey: Preferences.Keys.triggerShortcutKeyCode)
+        defaults.set("", forKey: Preferences.Keys.triggerShortcutKey)
         defaults.set(0, forKey: Preferences.Keys.triggerShortcutModifiers)
         let prefs = Preferences(defaults: defaults)
         XCTAssertEqual(prefs.triggerChord, .default, "A missing stored chord must fall back to double Cmd+C")
     }
 
-    // MARK: - M4 (owner-reported fix): record-and-apply
-
-    func testRecordedKeyPressWithoutCommandIsNotAChord() {
-        XCTAssertNil(ShortcutChord(recordedKeyCode: ShortcutChord.KeyCode.ansiC, modifierFlags: 0),
-                     "A plain key press without Command must not become a chord")
-        XCTAssertNil(ShortcutChord(recordedKeyCode: ShortcutChord.KeyCode.ansiC, modifierFlags: ModifierFlag.option.rawValue),
-                     "Option+C without Command must not become a chord")
-    }
-
-    func testRecordedKeyPressWithCommandBecomesChordAndStripsNoiseBits() {
-        // Device-specific flag bits (e.g. 1<<23 "device event" bits) must not leak in.
-        let raw = ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue | (1 << 23)
-        guard let chord = ShortcutChord(recordedKeyCode: 0x01, modifierFlags: raw) else {
-            return XCTFail("Cmd+Shift+S must be a recordable chord")
-        }
-        XCTAssertEqual(chord.keyCode, 0x01)
-        XCTAssertEqual(chord.modifiers, ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
-        XCTAssertEqual(chord.displayString, "⇧⌘S")
-        XCTAssertFalse(chord.isDestructive)
-    }
-
-    func testEscapePressIsNotAChord() {
-        XCTAssertNil(ShortcutChord(recordedKeyCode: ShortcutChord.escapeKeyCode,
-                                  modifierFlags: ModifierFlag.command.rawValue),
-                     "Escape cancels recording and must not become a chord")
-    }
-
-    func testRecordedCmdXIsFlaggedForTheWarning() {
-        guard let chord = ShortcutChord(recordedKeyCode: ShortcutChord.KeyCode.ansiX,
-                                        modifierFlags: ModifierFlag.command.rawValue) else {
-            return XCTFail("Cmd+X must be recordable")
-        }
-        XCTAssertTrue(chord.isDestructive, "A recorded Cmd+X chord must trigger the cut warning before it is saved")
-    }
+    // MARK: - M4 (owner-reported fix): record-and-apply, end to end
 
     @MainActor
     func testRecorderDeliversRecordedChordExactlyOnce() {
@@ -695,7 +727,7 @@ final class MacOSTranslatorTests: XCTestCase {
         let recorder = ShortcutRecorder()
         var received: [ShortcutChord] = []
         recorder.onCapture = { received.append($0) }
-        let chord = ShortcutChord(recordedKeyCode: 0x01, modifierFlags: ModifierFlag.command.rawValue)!
+        let chord = ShortcutChord(recordedCharacter: "s", keyCode: 0x01, modifierFlags: ModifierFlag.command.rawValue)!
         recorder.accept(chord)
         XCTAssertEqual(received, [chord], "The recorded chord must be delivered to the callback")
         XCTAssertFalse(recorder.isRecording, "Recording must stop after a capture")
@@ -704,14 +736,38 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
-    func testRecordAndApplyPersistsAndDrivesTheDetector() async {
+    func testPreferenceChangeDrivesDetectorThroughTheSameSinkTheAppUses() {
+        // This mirrors the AppDelegate wiring: prefs.$triggerChord -> monitor.setChord.
+        let prefs = makeTestPreferences()
+        let detector = DoublePressDetector(chord: prefs.triggerChord, window: 0.5)
+        let cancellable = prefs.$triggerChord.sink { detector.setChord($0) }
+        let cmd = ModifierFlag.command.rawValue
+
+        // Record a new chord (what the Preferences window does on capture).
+        prefs.triggerChord = ShortcutChord(key: "S", modifiers: cmd | ModifierFlag.shift.rawValue)
+
+        // The OLD chord must no longer trigger...
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.2)), .passThrough,
+                       "After re-recording, double Cmd+C must no longer trigger")
+        // ...and the NEW chord must trigger.
+        let newMods = cmd | ModifierFlag.shift.rawValue
+        XCTAssertEqual(detector.process(KeyPress(key: "S", modifiers: newMods, timestamp: 2000.0)), .passThrough)
+        XCTAssertEqual(detector.process(KeyPress(key: "S", modifiers: newMods, timestamp: 2000.2)), .swallowAndTrigger,
+                       "Double Cmd+Shift+S must trigger after the recorded chord is applied")
+        _ = cancellable
+    }
+
+    @MainActor
+    func testRecordAndApplyPersistsAndDrivesTheMonitorAcrossReload() async {
         // End-to-end at the logic level: record a chord, apply it to the
-        // preferences, reload from storage, and the double-press detector
-        // configured with the reloaded chord must fire on a double press.
+        // preferences, reload from storage, build a monitor with the reloaded
+        // chord (what the app does on next launch) — old chord inert, new
+        // chord fires the trigger callback.
         let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
         let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        guard let recorded = ShortcutChord(recordedKeyCode: 0x01, // S
-                                           modifierFlags: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue) else {
+        guard let recorded = ShortcutChord(recordedCharacter: "s", keyCode: 0x01,
+                                            modifierFlags: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue) else {
             return XCTFail("Cmd+Shift+S must be recordable")
         }
         prefs.triggerChord = recorded // what the Preferences window does on capture
@@ -720,17 +776,48 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(reloaded.triggerChord, recorded, "The recorded chord must persist across a reload")
         XCTAssertEqual(reloaded.triggerChord.displayString, "⇧⌘S")
 
-        // The global monitor follows the preference and uses the reloaded chord.
-        let detector = DoublePressDetector(chord: reloaded.triggerChord, window: 0.5)
-        let mods = ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue
-        XCTAssertEqual(detector.process(KeyPress(keyCode: 0x01, modifiers: mods, timestamp: 2000.0)), .passThrough)
-        XCTAssertEqual(detector.process(KeyPress(keyCode: 0x01, modifiers: mods, timestamp: 2000.2)), .swallowAndTrigger,
-                       "Double Cmd+Shift+S must trigger after the reloaded chord is applied")
-        // The old default chord no longer triggers.
-        let detector2 = DoublePressDetector(chord: reloaded.triggerChord, window: 0.5)
-        detector2.process(KeyPress(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: ModifierFlag.command.rawValue, timestamp: 3000.0))
-        XCTAssertEqual(detector2.process(KeyPress(keyCode: ShortcutChord.KeyCode.ansiC, modifiers: ModifierFlag.command.rawValue, timestamp: 3000.2)), .passThrough,
+        final class Counter: @unchecked Sendable {
+            private var value = 0
+            private let lock = NSLock()
+            func increment() { lock.lock(); value += 1; lock.unlock() }
+            var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let counter = Counter()
+        let monitor = CGEventTapShortcutMonitor(chord: reloaded.triggerChord, window: 0.5)
+        monitor.onTrigger = { counter.increment() }
+        let cmd = ModifierFlag.command.rawValue
+        let newMods = cmd | ModifierFlag.shift.rawValue
+
+        // Old chord: two presses must NOT trigger.
+        XCTAssertEqual(monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 3000.0), .passThrough)
+        XCTAssertEqual(monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 3000.2), .passThrough,
                        "The old chord (Cmd+C) must no longer trigger after re-recording")
+        // New chord: double press swallows and triggers.
+        XCTAssertEqual(monitor.handleKeyPress(key: "S", modifiers: newMods, timestamp: 4000.0), .passThrough)
+        XCTAssertEqual(monitor.handleKeyPress(key: "S", modifiers: newMods, timestamp: 4000.2), .swallowAndTrigger,
+                       "Double Cmd+Shift+S must trigger after the reloaded chord is applied")
+
+        // The trigger callback fires (dispatched to the main queue).
+        let deadline = Date().addingTimeInterval(2.0)
+        while counter.count == 0 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(counter.count, 1, "The trigger callback must fire exactly once for the double press")
+    }
+
+    @MainActor
+    func testMonitorSetChordIsWhatThePreferenceSinkCalls() {
+        // The AppDelegate wires prefs.$triggerChord -> monitor.setChord; verify
+        // the monitor itself honors it (the exact object the tap uses).
+        let monitor = CGEventTapShortcutMonitor(chord: .default, window: 0.5)
+        let cmd = ModifierFlag.command.rawValue
+        monitor.setChord(ShortcutChord(key: "Q", modifiers: cmd))
+        XCTAssertEqual(monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 1000.0), .passThrough)
+        XCTAssertEqual(monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 1000.1), .passThrough,
+                       "Old chord must be inert after setChord")
+        XCTAssertEqual(monitor.handleKeyPress(key: "Q", modifiers: cmd, timestamp: 2000.0), .passThrough)
+        XCTAssertEqual(monitor.handleKeyPress(key: "Q", modifiers: cmd, timestamp: 2000.1), .swallowAndTrigger,
+                       "New chord must trigger after setChord")
     }
 
 }

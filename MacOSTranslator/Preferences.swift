@@ -43,8 +43,10 @@ final class Preferences: ObservableObject {
         static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
         static let fallbackLanguageCode = "fallbackLanguageCode"
         static let launchAtLogin = "launchAtLogin"
-        static let triggerShortcutKeyCode = "triggerShortcutKeyCode"
+        static let triggerShortcutKey = "triggerShortcutKey"
         static let triggerShortcutModifiers = "triggerShortcutModifiers"
+        // Legacy keys from the first M4 build (hardware key code based).
+        static let legacyTriggerShortcutKeyCode = "triggerShortcutKeyCode"
     }
 
     /// Language translations go into (default: German).
@@ -85,10 +87,11 @@ final class Preferences: ObservableObject {
     }
 
     /// The global trigger chord (M4): pressed twice within 500 ms in any app
-    /// to fire the shortcut. Default: double Command+C.
+    /// to fire the shortcut. Default: double Command+C. The key is stored as the
+    /// character on the user's keyboard layout, so it survives layout changes.
     @Published var triggerChord: ShortcutChord {
         didSet {
-            defaults.set(Int(triggerChord.keyCode), forKey: Keys.triggerShortcutKeyCode)
+            defaults.set(triggerChord.key, forKey: Keys.triggerShortcutKey)
             defaults.set(Int(triggerChord.modifiers), forKey: Keys.triggerShortcutModifiers)
         }
     }
@@ -111,13 +114,15 @@ final class Preferences: ObservableObject {
         self.fixedSourceLanguage = fixedCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
         let fallbackCode = defaults.string(forKey: Keys.fallbackLanguageCode)
         self.fallbackLanguage = fallbackCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
-        let chordKeyCode = UInt16(defaults.integer(forKey: Keys.triggerShortcutKeyCode))
         let chordModifiers = UInt(defaults.integer(forKey: Keys.triggerShortcutModifiers))
-        if chordKeyCode != 0 {
-            self.triggerChord = ShortcutChord(
-                keyCode: chordKeyCode,
-                modifiers: chordModifiers != 0 ? chordModifiers : ModifierFlag.command.rawValue
-            )
+        let mods = chordModifiers != 0 ? chordModifiers : ModifierFlag.command.rawValue
+        if let key = defaults.string(forKey: Keys.triggerShortcutKey), !key.isEmpty {
+            self.triggerChord = ShortcutChord(key: key, modifiers: mods)
+        } else if defaults.integer(forKey: Keys.legacyTriggerShortcutKeyCode) != 0 {
+            // Migrate a chord stored by the first M4 build (hardware key code,
+            // labeled with the US layout — best effort).
+            let legacyCode = UInt16(defaults.integer(forKey: Keys.legacyTriggerShortcutKeyCode))
+            self.triggerChord = ShortcutChord(key: ShortcutChord.keyNames[legacyCode] ?? "Key \(legacyCode)", modifiers: mods)
         } else {
             self.triggerChord = .default
         }

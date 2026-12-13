@@ -2,7 +2,46 @@ import Foundation
 import AppKit
 import CoreGraphics
 import ApplicationServices
+import Carbon.HIToolbox
 // ShortcutRecorder lives in ShortcutRecorder.swift (also compiled into the test target).
+
+/// Translates a hardware key code into the character it produces on the
+/// *current* keyboard layout (e.g. key code 0x06 is "Z" on US but "Y" on
+/// German QWERTZ). Used by the global event tap so matching compares the same
+/// layout-correct character that the shortcut recorder records. App-target
+/// only — this touches the real keyboard layout and is not unit-tested.
+enum KeyboardCharacterTranslator {
+    /// The unmodified character produced by `keyCode` on the current layout.
+    static func character(forKeyCode keyCode: UInt16) -> String? {
+        guard let sourceUnmanaged = TISCopyCurrentKeyboardLayoutInputSource() else { return nil }
+        let source = sourceUnmanaged.takeUnretainedValue()
+        guard let layoutProperty = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+            return nil
+        }
+        let layoutData = Unmanaged<CFData>.fromOpaque(layoutProperty).takeUnretainedValue() as Data
+        var deadKeyState = UInt32(0)
+        var characters = [UniChar](repeating: 0, count: 8)
+        var actualLength = 0
+        let status = layoutData.withUnsafeBytes { rawBytes in
+            // Modifier state 0: the unmodified character, matching what
+            // NSEvent.charactersIgnoringModifiers reports in the recorder.
+            UCKeyTranslate(
+                rawBytes.bindMemory(to: UCKeyboardLayout.self).baseAddress,
+                keyCode,
+                0, // kUCKeyActionDown
+                0,
+                UInt32(LMGetKbdType()),
+                UInt32(kUCKeyTranslateNoDeadKeysMask),
+                &deadKeyState,
+                characters.count,
+                &actualLength,
+                &characters
+            )
+        }
+        guard status == noErr, actualLength > 0 else { return nil }
+        return String(utf16CodeUnits: characters, count: actualLength)
+    }
+}
 
 /// Thin wrapper over macOS Accessibility trust (the permission the global
 /// keyboard hook needs). Kept separate so the rest of the app never touches
@@ -104,9 +143,11 @@ final class CGEventTapShortcutMonitor: GlobalShortcutMonitoring {
     }
 
     /// Called from the event-tap callback for every key-down event.
+    /// `key` is the layout-correct character of the pressed key. Internal so
+    /// the unit tests can drive the same path the tap callback uses.
     /// Returns the decision for that event.
-    fileprivate func handleKeyPress(keyCode: UInt16, modifiers: UInt, timestamp: TimeInterval) -> DoublePressDetector.Decision {
-        let decision = detector.process(KeyPress(keyCode: keyCode, modifiers: modifiers, timestamp: timestamp))
+    func handleKeyPress(key: String, modifiers: UInt, timestamp: TimeInterval) -> DoublePressDetector.Decision {
+        let decision = detector.process(KeyPress(key: key, modifiers: modifiers, timestamp: timestamp))
         if case .swallowAndTrigger = decision {
             let callback = onTrigger
             DispatchQueue.main.async { callback?() }
@@ -129,8 +170,12 @@ final class CGEventTapShortcutMonitor: GlobalShortcutMonitoring {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let deviceIndependent: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand]
         let modifiers = UInt(event.flags.intersection(deviceIndependent).rawValue)
+        // Layout-correct character of the pressed key (QWERTZ-safe); fall back
+        // to the hardware-code label if translation fails.
+        let character = KeyboardCharacterTranslator.character(forKeyCode: keyCode) ?? ""
+        let key = ShortcutChord.normalizeKey(character, keyCode: keyCode)
         let decision = monitor.handleKeyPress(
-            keyCode: keyCode,
+            key: key,
             modifiers: modifiers,
             timestamp: CFAbsoluteTimeGetCurrent()
         )

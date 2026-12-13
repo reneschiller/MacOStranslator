@@ -30,6 +30,7 @@
 		B00000000000000000000074 /* DoublePressDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000071 /* DoublePressDetector.swift */; };
 		B00000000000000000000080 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ShortcutRecorder.swift */; };
 		B00000000000000000000081 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ShortcutRecorder.swift */; };
+		B00000000000000000000082 /* GlobalShortcutMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000072 /* GlobalShortcutMonitor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -244,6 +245,7 @@
 				B00000000000000000000073 /* ShortcutChord.swift in Sources */,
 				B00000000000000000000074 /* DoublePressDetector.swift in Sources */,
 				B00000000000000000000081 /* ShortcutRecorder.swift in Sources */,
+				B00000000000000000000082 /* GlobalShortcutMonitor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

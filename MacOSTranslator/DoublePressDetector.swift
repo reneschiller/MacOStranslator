@@ -2,10 +2,12 @@ import Foundation
 
 /// One key-down event fed into the double-press detector.
 ///
+/// `key` is the character the key produces on the current keyboard layout
+/// (already normalized by the producer), so matching is layout-correct.
 /// The timestamp is injectable so the unit tests can simulate presses at
 /// exact points in time instead of relying on the wall clock.
 struct KeyPress: Sendable {
-    let keyCode: UInt16
+    let key: String
     let modifiers: UInt
     let timestamp: TimeInterval
 }
@@ -56,7 +58,7 @@ final class DoublePressDetector: @unchecked Sendable {
     func process(_ press: KeyPress) -> Decision {
         lock.lock()
         defer { lock.unlock() }
-        guard chord.matches(keyCode: press.keyCode, modifiers: press.modifiers) else {
+        guard chord.matches(key: press.key, modifiers: press.modifiers) else {
             return .passThrough
         }
         if let last = lastMatchingPress, press.timestamp - last <= window {

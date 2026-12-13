@@ -27,7 +27,11 @@ final class ShortcutRecorder: ObservableObject {
                 self.stop()
                 return nil
             }
-            if let chord = ShortcutChord(recordedKeyCode: event.keyCode, modifierFlags: event.modifierFlags.rawValue) {
+            // Use the event's real character on the current keyboard layout
+            // (not the hardware key code), so e.g. Y stays Y on German QWERTZ.
+            if let chord = ShortcutChord(recordedCharacter: event.charactersIgnoringModifiers,
+                                         keyCode: event.keyCode,
+                                         modifierFlags: event.modifierFlags.rawValue) {
                 self.accept(chord)
                 return nil // swallow the recorded key so it does not type anywhere
             }
