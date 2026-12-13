@@ -15,7 +15,7 @@ final class TranslatorViewModel: ObservableObject {
     @Published var translation: String = ""
     /// nil means "Detect language" (auto-detect).
     @Published var sourceLanguage: SupportedLanguage? = nil
-    @Published var targetLanguage: SupportedLanguage = .init(code: "de", name: "German")
+    @Published var targetLanguage: SupportedLanguage = .german
     @Published var detectedLanguage: SupportedLanguage? = nil
     @Published var isTranslating: Bool = false
     @Published var errorMessage: String? = nil
@@ -39,6 +39,13 @@ final class TranslatorViewModel: ObservableObject {
         }
         if sourceLanguage == nil {
             detectedLanguage = service.detectLanguage(for: sourceText)
+        }
+        // Same-language edge case: translating German into German (or whatever
+        // source == target) fails in the engine, so fall back to English as the
+        // target. The @Published targetLanguage makes the UI dropdown follow.
+        let resolvedSource = sourceLanguage ?? detectedLanguage
+        if let resolvedSource, resolvedSource == targetLanguage {
+            targetLanguage = .english
         }
         isTranslating = true
         errorMessage = nil

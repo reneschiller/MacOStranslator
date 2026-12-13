@@ -127,6 +127,68 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertNotNil(viewModel.errorMessage)
     }
 
+    // MARK: - M2: same-language fallback (source == target → English)
+
+    @MainActor
+    func testSameLanguageAutoDetectSwitchesTargetToEnglish() async {
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.targetLanguage = .german // German text, target German
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.targetLanguage, .english, "Source == target must switch the target to English")
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].target, .english, "The translation must go into the switched target")
+        XCTAssertEqual(viewModel.translation, "Hello world")
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testSameLanguageManualSelectionSwitchesTargetToEnglish() async {
+        let mock = MockTranslationService()
+        mock.result = "Bonjour"
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.sourceLanguage = .german
+        viewModel.targetLanguage = .german // manually selected same language
+        viewModel.sourceText = "Hallo"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.targetLanguage, .english)
+        XCTAssertEqual(mock.calls[0].source, .german)
+        XCTAssertEqual(mock.calls[0].target, .english)
+        XCTAssertEqual(viewModel.translation, "Bonjour")
+    }
+
+    @MainActor
+    func testDifferentLanguagesKeepTargetUnchanged() async {
+        let mock = MockTranslationService()
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.targetLanguage, .german, "Source != target must not change the target")
+        XCTAssertEqual(mock.calls[0].target, .german)
+    }
+
+    @MainActor
+    func testDebouncedAutoTranslateAlsoAppliesFallback() async {
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german
+        let viewModel = TranslatorViewModel(service: mock, debouncer: Debouncer(delay: 0.3))
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hallo Welt" // triggers the debounced auto-translate
+        let deadline = Date().addingTimeInterval(2.0)
+        while viewModel.translation.isEmpty && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(viewModel.translation, "Hello world", "Auto-translate should also translate via the fallback")
+        XCTAssertEqual(viewModel.targetLanguage, .english)
+        XCTAssertEqual(mock.calls[0].target, .english)
+    }
+
     // MARK: - M2: auto-translate debounce timing
 
     func testDebouncerRunsActionOnlyOnceForRapidCalls() async {

@@ -39,6 +39,10 @@ struct SupportedLanguage: Identifiable, Hashable, Equatable, Sendable {
         SupportedLanguage(code: "vi", name: "Vietnamese"),
     ]
 
+    /// Convenience accessors for commonly used languages.
+    static let english = SupportedLanguage(code: "en", name: "English")
+    static let german = SupportedLanguage(code: "de", name: "German")
+
     /// Looks a language up by its ISO code; returns nil for unknown codes.
     static func with(code: String) -> SupportedLanguage? {
         all.first { $0.code == code }

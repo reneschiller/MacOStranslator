@@ -45,8 +45,14 @@ owner has accepted it.
   - The first translation in a new language pair may ask to download Apple's
     on-device language model (~50–100 MB per language); that download sheet
     is handled by the system (error-state polish for this is M6).
+  - Fixed edge case (owner acceptance test): when the source language (detected
+    or manually selected) equals the target language, the app no longer shows
+    a generic error — it automatically switches the target dropdown to
+    English and translates into English. Works for the Translate button,
+    manual language selection, auto-detect, and the debounced auto-translate.
   - Not in M2 (later milestones): swap button, copy button, auto-select of
-    the result, character count, preferences, the global shortcut.
+    the result, character count, preferences, the global shortcut. A
+    configurable fallback language belongs to M3.
   - The app is ad-hoc signed; on first launch macOS Gatekeeper may require
     right-click → Open → Open once per new build.
 - Owner should check next:
@@ -56,5 +62,8 @@ owner has accepted it.
      shows the German translation, and the footer shows "Detected: English".
   4. Click Translate to translate immediately; change the target dropdown to
      e.g. French and translate again.
+  5. Re-test the fixed edge case: type German text (e.g. "Hallo Welt") with
+     the target dropdown set to German → the target should switch to English
+     by itself and the English translation should appear (no error).
   5. On GitHub, open the Actions tab and confirm the build+test workflow
      ran green on the push.
