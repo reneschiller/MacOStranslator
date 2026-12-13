@@ -3,8 +3,8 @@ import AppKit
 
 /// The translator window: source and target language dropdowns on top with a
 /// swap button between them, two equal panes below — editable source text on
-/// the left (footer: detected language + character count + Translate button),
-/// the translation on the right (footer: Copy button). M6 polish: the swap
+/// the left (footer: detected language + character count + History/Translate/
+/// Copy buttons), the translation on the right. M6 polish: the swap
 /// button, Copy button, auto-selected result after a shortcut-triggered
 /// translation, remembered window position, character count, and clear error
 /// states (unsupported language, missing model, missing permission hint).
@@ -16,6 +16,11 @@ struct TranslatorView: View {
         isAccessibilityGranted: { AccessibilityTrust.isTrusted() },
         history: SharedHistoryStore.shared
     )
+    // M7 owner acceptance: the pane font size follows this preference live.
+    @ObservedObject private var preferences = Preferences.shared
+
+    /// Point size applied to both text panes.
+    private var paneFontSize: Double { preferences.paneFontSize.pointSize }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -93,10 +98,11 @@ struct TranslatorView: View {
                         TextPane(text: $viewModel.sourceText,
                                  isEditable: true,
                                  isError: false,
-                                 selectAllSignal: .constant(0))
+                                 selectAllSignal: .constant(0),
+                                 fontSize: paneFontSize)
                         if viewModel.sourceText.isEmpty {
                             Text("Type or paste text to translate…")
-                                .font(.body)
+                                .font(.system(size: paneFontSize))
                                 .foregroundStyle(.tertiary)
                                 // Exactly the text view's textContainerInset,
                                 // so the placeholder sits on the caret.
@@ -131,6 +137,13 @@ struct TranslatorView: View {
                             Task { await viewModel.translateNow() }
                         }
                         .keyboardShortcut(.defaultAction)
+                        // M6/M7 owner acceptance: Copy button lives with the
+                        // other action buttons in this bottom bar.
+                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
+                            viewModel.copyTranslation()
+                        }
+                        .disabled(viewModel.translation.isEmpty)
+                        .help("Copy the translation to the clipboard")
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -156,15 +169,8 @@ struct TranslatorView: View {
                         TextPane(text: .constant(output),
                                  isEditable: false,
                                  isError: isError,
-                                 selectAllSignal: $viewModel.selectResultSignal)
-                    }
-                    HStack {
-                        Spacer()
-                        // M6: Copy button — puts the translation on the clipboard.
-                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
-                            viewModel.copyTranslation()
-                        }
-                        .disabled(viewModel.translation.isEmpty)
+                                 selectAllSignal: $viewModel.selectResultSignal,
+                                 fontSize: paneFontSize)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -193,6 +199,8 @@ struct TextPane: NSViewRepresentable {
     let isEditable: Bool
     let isError: Bool
     @Binding var selectAllSignal: Int
+    /// M7 owner acceptance: text size of the pane (follows the preference live).
+    let fontSize: Double
 
     /// Fixed text inset — the placeholder in the SwiftUI overlay uses the same
     /// offsets, so placeholder and caret line up exactly.
@@ -216,7 +224,7 @@ struct TextPane: NSViewRepresentable {
         textView.isSelectable = true
         textView.drawsBackground = false
         textView.isRichText = false
-        textView.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        textView.font = NSFont.systemFont(ofSize: fontSize)
         textView.textContainerInset = Self.textInset
         textView.textContainer?.lineFragmentPadding = 0
         textView.isVerticallyResizable = true
@@ -241,6 +249,7 @@ struct TextPane: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NSTextView else { return }
         if textView.string != text { textView.string = text }
         textView.isEditable = isEditable
+        textView.font = NSFont.systemFont(ofSize: fontSize)
         textView.textColor = isError ? .systemRed : .labelColor
         // Scrollbar only when the content is taller than the visible area.
         let usedHeight = textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? 0

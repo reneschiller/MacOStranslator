@@ -1402,6 +1402,52 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertFalse(prefs.alwaysOnTop, "Reset to defaults must restore floating window to off")
     }
 
+    // MARK: - M7 owner acceptance: text box font size preference
+
+    @MainActor
+    func testPaneFontSizeDefaultsToMedium() {
+        let prefs = makeTestPreferences()
+        XCTAssertEqual(prefs.paneFontSize, .medium, "Font size must default to medium")
+    }
+
+    @MainActor
+    func testPaneFontSizePointSizesAreOrderedAndReasonable() {
+        XCTAssertLessThan(PaneFontSize.small.pointSize, PaneFontSize.medium.pointSize)
+        XCTAssertLessThan(PaneFontSize.medium.pointSize, PaneFontSize.large.pointSize)
+        XCTAssertTrue(PaneFontSize.allCases.allSatisfy { $0.pointSize >= 10 && $0.pointSize <= 20 },
+                      "Sizes must stay reasonable for the compact ~700x360 window")
+        XCTAssertEqual(PaneFontSize.medium.pointSize, 13, "Medium must match the previous system text size")
+    }
+
+    @MainActor
+    func testPaneFontSizePersistsAcrossReload() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        prefs.paneFontSize = .large
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloaded.paneFontSize, .large, "The font size choice must survive an app relaunch")
+        prefs.paneFontSize = .small
+        let reloadedSmall = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloadedSmall.paneFontSize, .small)
+    }
+
+    @MainActor
+    func testPaneFontSizeIgnoresUnknownStoredValues() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set("huge", forKey: "paneFontSize")
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertEqual(prefs.paneFontSize, .medium, "An unknown stored value must fall back to medium")
+    }
+
+    @MainActor
+    func testResetToDefaultsRestoresMediumFontSize() {
+        let prefs = makeTestPreferences()
+        prefs.paneFontSize = .large
+        prefs.resetToDefaults()
+        XCTAssertEqual(prefs.paneFontSize, .medium, "Reset to defaults must restore medium font size")
+    }
+
     // MARK: - M7: history store (real SwiftData, in-memory database)
 
     @MainActor

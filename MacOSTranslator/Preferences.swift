@@ -18,6 +18,33 @@ enum SourceLanguageMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Text size for the translator's two text panes (M7 owner acceptance).
+enum PaneFontSize: String, CaseIterable, Identifiable, Sendable {
+    case small = "small"
+    case medium = "medium"
+    case large = "large"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .large: return "Large"
+        }
+    }
+
+    /// Point size applied to both panes. Medium matches the system text size,
+    /// so the default appearance is unchanged.
+    var pointSize: Double {
+        switch self {
+        case .small: return 12
+        case .medium: return 13
+        case .large: return 16
+        }
+    }
+}
+
 /// The app's preferences, persisted in UserDefaults (the same store AppStorage
 /// uses). Every change is written through immediately, and a fresh instance
 /// loaded from the same store sees the saved values (round-trip).
@@ -44,6 +71,7 @@ final class Preferences: ObservableObject {
         static let fallbackLanguageCode = "fallbackLanguageCode"
         static let launchAtLogin = "launchAtLogin"
         static let alwaysOnTop = "alwaysOnTop"
+        static let paneFontSize = "paneFontSize"
         static let triggerShortcutKey = "triggerShortcutKey"
         static let triggerShortcutModifiers = "triggerShortcutModifiers"
         // Legacy keys from the first M4 build (hardware key code based).
@@ -110,6 +138,12 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(alwaysOnTop, forKey: Keys.alwaysOnTop) }
     }
 
+    /// Text size of the translator's source and translation panes (M7 owner
+    /// acceptance, default: medium). Applied live to both panes.
+    @Published var paneFontSize: PaneFontSize {
+        didSet { defaults.set(paneFontSize.rawValue, forKey: Keys.paneFontSize) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
@@ -134,6 +168,8 @@ final class Preferences: ObservableObject {
         }
         self.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
         self.alwaysOnTop = defaults.bool(forKey: Keys.alwaysOnTop)
+        let fontSizeRaw = defaults.string(forKey: Keys.paneFontSize)
+        self.paneFontSize = fontSizeRaw.flatMap { PaneFontSize(rawValue: $0) } ?? .medium
     }
 
     /// The source language the translator should use: nil means auto-detect.
@@ -152,6 +188,8 @@ final class Preferences: ObservableObject {
     static var defaultTriggerChord: ShortcutChord { .default }
     /// M7: the floating-window default (off).
     static var defaultAlwaysOnTop: Bool { false }
+    /// M7 owner acceptance: the text-pane font-size default (medium).
+    static var defaultPaneFontSize: PaneFontSize { .medium }
 
     /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
     /// Preferences). Order matters: the source mode is set to auto-detect
@@ -165,6 +203,7 @@ final class Preferences: ObservableObject {
         fallbackLanguage = Self.defaultFallbackLanguage
         triggerChord = Self.defaultTriggerChord
         alwaysOnTop = Self.defaultAlwaysOnTop
+        paneFontSize = Self.defaultPaneFontSize
     }
 
     /// Registers or unregisters the app as a login item. Best effort: where

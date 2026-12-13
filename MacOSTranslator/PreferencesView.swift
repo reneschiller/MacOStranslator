@@ -74,6 +74,16 @@ struct PreferencesView: View {
                 Text("Keeps the translator window above all other windows, so it is always visible.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // M7 owner acceptance: text size of both text panes.
+                Picker("Text box font size", selection: $preferences.paneFontSize) {
+                    ForEach(PaneFontSize.allCases) { size in
+                        Text(size.displayName).tag(size)
+                    }
+                }
+                .help("Applies to the source and the translation box.")
+                Text("Applies immediately to both the source and the translation box.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Section("General") {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
@@ -84,8 +94,8 @@ struct PreferencesView: View {
                 Button("Reset to defaults") {
                     preferences.resetToDefaults()
                 }
-                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off.")
-                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, and floating window off. Launch at login is left unchanged.")
+                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium.")
+                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, and medium font size. Launch at login is left unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

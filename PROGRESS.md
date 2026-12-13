@@ -19,8 +19,24 @@ owner has accepted it.
 
 ## Current milestone: M7 — Should-haves (always-on-top, history)
 
-- Status: done, pending owner acceptance. (The recordable shortcut part was
-  already built in M4; M7 adds always-on-top and the history.)
+- Status: done; two owner acceptance items fixed (see below), pending owner
+  re-acceptance. (The recordable shortcut part was already built in M4; M7
+  adds always-on-top and the history.)
+- Owner acceptance fixes (both within M7):
+  1. **Copy button moved into the bottom action bar.** The "Copy" button no
+     longer sits alone in the bottom-right corner of the right pane; it now
+     sits in the left pane's bottom bar together with "History" and
+     "Translate", so all action buttons are in one place. Behavior is
+     unchanged (one click copies the translation, the button briefly shows
+     "Copied", disabled while the result is empty).
+  2. **Text box font size preference.** Preferences → Window now has a
+     "Text box font size" picker (Small / Medium / Large, default Medium).
+     It is persisted like the other preferences, applies live to both the
+     source and the translation pane (including the placeholder), and
+     "Reset to defaults" restores Medium. Medium equals the previous system
+     text size (13 pt), so the default look is unchanged; Small is 12 pt,
+     Large 16 pt. SPEC.md section 5 (Preferences table + reset row) updated
+     in the same commit.
 - What was built:
   - **Floating window (always on top):** a new "Floating window (always on
     top)" toggle in Preferences (Window section, default off, persisted).
@@ -48,11 +64,14 @@ owner has accepted it.
   `ModelContainer` must be retained by the store — dropping it made inserts
   crash inside SwiftData (reproduced standalone, then fixed).
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  112 tests green (12 new M7 tests): always-on-top default/persistence/reset,
-  history newest-first ordering, the 20-entry cap, clear, recording on manual
-  and shortcut-triggered translations, no recording on failure or on history
-  restore, startup loading, and the view-model list. Run twice to confirm
-  stability after the container-lifetime fix.
+  117 tests green (12 M7 tests + 5 font-size tests): always-on-top
+  default/persistence/reset, font size default/persistence/unknown-value
+  fallback/reset and size ordering, history newest-first ordering, the
+  20-entry cap, clear, recording on manual and shortcut-triggered
+  translations, no recording on failure or on history restore, startup
+  loading, and the view-model list. Run twice to confirm stability after the
+  container-lifetime fix. The Copy-button move is a layout change (visual);
+  the full suite still passes.
 - Known issues:
   - The real floating-window behavior and the history sheet layout are visual
     — check them by hand with the release build (`m7` asset).
@@ -69,11 +88,18 @@ owner has accepted it.
      Quit and relaunch → history still there (max 20).
   3. Preferences → **Floating window (always on top)** → on: the translator
      window stays above other windows; off: normal. Quit/relaunch → remembered.
-  4. Preferences → **Reset to defaults** → floating window off again; launch
-     at login untouched.
-  5. Shortcut section still shows **Double ⌘C** and "Record…" still works
+  4. Preferences → **Text box font size**: switch Small → Medium → Large and
+     watch both text boxes (and the placeholder) in the open translator window
+     change size immediately. Quit/relaunch → the choice is remembered.
+  5. In the translator window, the bottom bar now holds **History**,
+     **Translate**, and **Copy** together on the left; the right pane's
+     bottom-right corner no longer has a button. Copy still copies the
+     translation and briefly shows "Copied".
+  6. Preferences → **Reset to defaults** → floating window off and font size
+     Medium again; launch at login untouched. Quit/relaunch → still reset.
+  7. Shortcut section still shows **Double ⌘C** and "Record…" still works
      (unchanged from M4).
-  6. On GitHub, open the Actions tab and confirm the build+test workflow ran
+  8. On GitHub, open the Actions tab and confirm the build+test workflow ran
      green on the push.
 
 ## Previous milestone: M6 — Polish
