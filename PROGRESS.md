@@ -34,10 +34,14 @@ owner has accepted it.
   locally — 12 tests green, covering the language list, the mock translation
   service, and the auto-translate debounce timing.
 - Known issues:
-  - The installed Xcode 27 SDK only exposes the on-device session initializer
-    on macOS 26+, so on macOS 15–25 the app shows a clear "requires macOS 26 or
-    later" message instead of translating. On the owner's Mac (macOS 27) the
-    real translation works. The deployment target stays at macOS 15 per spec.
+  - Availability is gated at the deployment target (macOS 15.0): the
+    `TranslationSession` class and its translate API are annotated
+    macOS 15+ in the Xcode 27 SDK and are used without an engine-level
+    gate. The single SDK member marked macOS 26+ that this app calls is the
+    `installedSource:target:` session initializer, and only that call carries
+    a macOS 26 availability check; if it ever runs on an older system the app
+    shows a clear "not available on this version of macOS" message instead
+    of failing silently. Deployment target remains macOS 15.0 per SPEC.md.
   - The first translation in a new language pair may ask to download Apple's
     on-device language model (~50–100 MB per language); that download sheet
     is handled by the system (error-state polish for this is M6).

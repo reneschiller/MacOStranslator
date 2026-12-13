@@ -21,7 +21,7 @@ extension TranslationError: LocalizedError {
         case .modelUnavailable:
             return "The on-device language model for this pair is not downloaded yet."
         case .systemTooOld:
-            return "Translation on this Mac requires macOS 26 or later."
+            return "On-device translation is not available on this version of macOS."
         case .translationFailed:
             return "Translation failed. Please try again."
         }
@@ -56,7 +56,10 @@ final class SystemTranslationService: TranslationService {
             }
             resolvedSource = detected
         }
-        // The Xcode 27 SDK only exposes the session initializer on macOS 26+.
+        // TranslationSession, its Configuration and translate(_:) are available
+        // since macOS 15.0 — the deployment target — so the engine itself needs no
+        // availability gate. The one API we use that the Xcode 27 SDK marks macOS 26+
+        // is the installedSource:target: initializer, so only that call is guarded.
         guard #available(macOS 26.0, *) else {
             throw TranslationError.systemTooOld
         }
