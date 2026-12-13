@@ -13,7 +13,8 @@ struct TranslatorView: View {
         service: SystemTranslationService(),
         preferences: .shared,
         clipboard: SystemClipboardWriter(),
-        isAccessibilityGranted: { AccessibilityTrust.isTrusted() }
+        isAccessibilityGranted: { AccessibilityTrust.isTrusted() },
+        history: SharedHistoryStore.shared
     )
 
     var body: some View {
@@ -119,6 +120,13 @@ struct TranslatorView: View {
                             ProgressView()
                                 .scaleEffect(0.7)
                         }
+                        // M7: opens the history of the last 20 translations.
+                        Button {
+                            viewModel.showsHistory = true
+                        } label: {
+                            Label("History", systemImage: "clock.arrow.counterclockwise")
+                        }
+                        .help("Show recent translations")
                         Button("Translate") {
                             Task { await viewModel.translateNow() }
                         }
@@ -168,6 +176,10 @@ struct TranslatorView: View {
                 .frame(width: 0, height: 0)
         }
         .padding(8)
+        // M7: history sheet with the last 20 translations.
+        .sheet(isPresented: $viewModel.showsHistory) {
+            HistoryView(viewModel: viewModel)
+        }
     }
 }
 

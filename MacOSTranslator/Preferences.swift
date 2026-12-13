@@ -43,6 +43,7 @@ final class Preferences: ObservableObject {
         static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
         static let fallbackLanguageCode = "fallbackLanguageCode"
         static let launchAtLogin = "launchAtLogin"
+        static let alwaysOnTop = "alwaysOnTop"
         static let triggerShortcutKey = "triggerShortcutKey"
         static let triggerShortcutModifiers = "triggerShortcutModifiers"
         // Legacy keys from the first M4 build (hardware key code based).
@@ -104,6 +105,11 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Pin the translator window above all other windows (M7, default: off).
+    @Published var alwaysOnTop: Bool {
+        didSet { defaults.set(alwaysOnTop, forKey: Keys.alwaysOnTop) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
@@ -127,6 +133,7 @@ final class Preferences: ObservableObject {
             self.triggerChord = .default
         }
         self.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
+        self.alwaysOnTop = defaults.bool(forKey: Keys.alwaysOnTop)
     }
 
     /// The source language the translator should use: nil means auto-detect.
@@ -143,18 +150,21 @@ final class Preferences: ObservableObject {
     static var defaultFixedSourceLanguage: SupportedLanguage { .english }
     static var defaultSourceLanguageMode: SourceLanguageMode { .autoDetect }
     static var defaultTriggerChord: ShortcutChord { .default }
+    /// M7: the floating-window default (off).
+    static var defaultAlwaysOnTop: Bool { false }
 
     /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
     /// Preferences). Order matters: the source mode is set to auto-detect
     /// first so the fixed-source guard does not fire, and the fallback is set
     /// after the target so the fallback != target guard ends satisfied
-    /// (German fallback vs English target).
+    /// (German fallback vs English target). Launch at login is left unchanged.
     func resetToDefaults() {
         sourceLanguageMode = Self.defaultSourceLanguageMode
         fixedSourceLanguage = Self.defaultFixedSourceLanguage
         preferredTargetLanguage = Self.defaultPreferredTargetLanguage
         fallbackLanguage = Self.defaultFallbackLanguage
         triggerChord = Self.defaultTriggerChord
+        alwaysOnTop = Self.defaultAlwaysOnTop
     }
 
     /// Registers or unregisters the app as a login item. Best effort: where

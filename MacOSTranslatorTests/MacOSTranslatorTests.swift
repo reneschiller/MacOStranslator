@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import SwiftData
 
 /// Unit tests for the app.
 ///
@@ -53,6 +54,41 @@ final class MockClipboardWriter: ClipboardWriting, @unchecked Sendable {
     func setText(_ text: String) {
         copied.append(text)
     }
+}
+
+/// Stand-in for the real SwiftData history (M7): an in-memory array that
+/// mirrors the real store's behavior (newest first, capped at 20).
+@MainActor
+final class MockHistoryStore: HistoryStoring {
+    private(set) var entries: [HistoryEntry] = []
+
+    func add(_ entry: HistoryEntry) {
+        entries.append(entry)
+        if entries.count > SwiftDataHistoryStore.maxEntries {
+            entries.removeFirst(entries.count - SwiftDataHistoryStore.maxEntries)
+        }
+    }
+
+    func recent(limit: Int) -> [HistoryEntry] {
+        Array(entries.sorted { $0.timestamp > $1.timestamp }.prefix(max(0, limit)))
+    }
+
+    func clear() {
+        entries.removeAll()
+    }
+}
+
+/// A real SwiftData history store backed by an in-memory database, so the
+/// tests exercise the actual persistence/trim logic without touching disk.
+@MainActor
+func makeInMemoryHistoryStore() throws -> SwiftDataHistoryStore {
+    let schema = Schema([TranslationHistoryItem.self])
+    let container = try ModelContainer(
+        for: schema,
+        configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+    )
+    // The store keeps the container alive; without that, inserts crash.
+    return SwiftDataHistoryStore(container: container)
 }
 
 /// Creates a Preferences instance backed by a throwaway UserDefaults suite,
@@ -1336,6 +1372,170 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertNil(prefs.effectiveSourceLanguage)
         let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: prefs)
         XCTAssertNil(viewModel.sourceLanguage, "The window must start in auto-detect mode")
+    }
+
+    // MARK: - M7: always-on-top preference
+
+    @MainActor
+    func testAlwaysOnTopDefaultsToOff() {
+        let prefs = makeTestPreferences()
+        XCTAssertFalse(prefs.alwaysOnTop, "Floating window must default to off")
+    }
+
+    @MainActor
+    func testAlwaysOnTopPersistsAcrossReload() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        prefs.alwaysOnTop = true
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertTrue(reloaded.alwaysOnTop, "The always-on-top choice must survive an app relaunch")
+        prefs.alwaysOnTop = false
+        let reloadedOff = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertFalse(reloadedOff.alwaysOnTop)
+    }
+
+    @MainActor
+    func testResetToDefaultsRestoresAlwaysOnTopOff() {
+        let prefs = makeTestPreferences()
+        prefs.alwaysOnTop = true
+        prefs.resetToDefaults()
+        XCTAssertFalse(prefs.alwaysOnTop, "Reset to defaults must restore floating window to off")
+    }
+
+    // MARK: - M7: history store (real SwiftData, in-memory database)
+
+    @MainActor
+    func testHistoryStoreKeepsNewestFirst() throws {
+        let store = try makeInMemoryHistoryStore()
+        store.add(HistoryEntry(id: UUID(), sourceText: "one", translation: "eins",
+                               sourceLanguageCode: "en", targetLanguageCode: "de",
+                               timestamp: Date(timeIntervalSince1970: 1000)))
+        store.add(HistoryEntry(id: UUID(), sourceText: "two", translation: "zwei",
+                               sourceLanguageCode: "en", targetLanguageCode: "de",
+                               timestamp: Date(timeIntervalSince1970: 2000)))
+        let recent = store.recent(limit: 20)
+        XCTAssertEqual(recent.map(\.sourceText), ["two", "one"], "Newest entry must come first")
+    }
+
+    @MainActor
+    func testHistoryStoreIsCappedAtTwentyEntries() throws {
+        let store = try makeInMemoryHistoryStore()
+        for i in 0..<25 {
+            store.add(HistoryEntry(id: UUID(), sourceText: "text \(i)", translation: "erg \(i)",
+                                   sourceLanguageCode: "en", targetLanguageCode: "de",
+                                   timestamp: Date(timeIntervalSince1970: TimeInterval(1000 + i))))
+        }
+        let all = store.recent(limit: 100)
+        XCTAssertEqual(all.count, 20, "History must keep only the last 20 translations")
+        XCTAssertEqual(all.first?.sourceText, "text 24", "The newest entry must be kept")
+        XCTAssertEqual(all.last?.sourceText, "text 5", "The oldest entries must be dropped")
+    }
+
+    @MainActor
+    func testHistoryStoreClear() throws {
+        let store = try makeInMemoryHistoryStore()
+        store.add(HistoryEntry(id: UUID(), sourceText: "one", translation: "eins",
+                               sourceLanguageCode: nil, targetLanguageCode: "de"))
+        XCTAssertEqual(store.recent(limit: 20).count, 1)
+        store.clear()
+        XCTAssertTrue(store.recent(limit: 20).isEmpty, "clear() must delete all entries")
+    }
+
+    // MARK: - M7: view model records and restores history
+
+    @MainActor
+    func testSuccessfulTranslationIsRecordedInHistory() async {
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german // German source with the default English target: no same-language switch
+        let history = MockHistoryStore()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow()
+        XCTAssertEqual(history.entries.count, 1, "A successful translation must be recorded")
+        let entry = history.entries[0]
+        XCTAssertEqual(entry.sourceText, "Hallo Welt")
+        XCTAssertEqual(entry.translation, "Hello world")
+        XCTAssertEqual(entry.sourceLanguageCode, "de", "Auto-detected source language must be stored")
+        XCTAssertEqual(entry.targetLanguageCode, "en")
+        XCTAssertEqual(viewModel.historyEntries.count, 1, "The window must show the new entry")
+    }
+
+    @MainActor
+    func testFailedTranslationIsNotRecordedInHistory() async {
+        let mock = MockTranslationService()
+        mock.error = TranslationError.translationFailed
+        let history = MockHistoryStore()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        viewModel.sourceText = "Hello"
+        await viewModel.translateNow()
+        XCTAssertTrue(history.entries.isEmpty, "A failed translation must not enter the history")
+        XCTAssertTrue(viewModel.historyEntries.isEmpty)
+    }
+
+    @MainActor
+    func testTriggeredTranslationIsRecordedInHistory() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let history = MockHistoryStore()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        await viewModel.applyTriggeredText("Hello world")
+        XCTAssertEqual(history.entries.count, 1, "A shortcut-triggered translation must be recorded too")
+        XCTAssertEqual(history.entries[0].translation, "Hallo Welt")
+    }
+
+    @MainActor
+    func testRestoreFromHistoryFillsTheWindowWithoutAddingAnEntry() async {
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german // German source with the default English target: no same-language switch
+        let history = MockHistoryStore()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow()
+        XCTAssertEqual(history.entries.count, 1)
+        let entry = history.entries[0]
+        XCTAssertEqual(entry.targetLanguageCode, "en")
+
+        // Change the window, then restore the history entry.
+        viewModel.sourceText = "Something else"
+        viewModel.targetLanguage = .german
+        await viewModel.restoreFromHistory(entry)
+        XCTAssertEqual(viewModel.sourceText, "Hallo Welt", "Restoring must put the entry's text into the source box")
+        XCTAssertEqual(viewModel.targetLanguage, .english, "Restoring must restore the entry's target language")
+        XCTAssertEqual(viewModel.translation, "Hello world")
+        XCTAssertEqual(history.entries.count, 1, "Restoring a history entry must not record a duplicate")
+    }
+
+    @MainActor
+    func testClearHistoryEmptiesTheList() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let history = MockHistoryStore()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.historyEntries.count, 1)
+        viewModel.clearHistory()
+        XCTAssertTrue(viewModel.historyEntries.isEmpty)
+        XCTAssertTrue(history.entries.isEmpty)
+    }
+
+    @MainActor
+    func testHistoryIsLoadedFromTheStoreAtStartup() {
+        let history = MockHistoryStore()
+        history.add(HistoryEntry(id: UUID(), sourceText: "old one", translation: "alt eins",
+                                 sourceLanguageCode: "en", targetLanguageCode: "de",
+                                 timestamp: Date(timeIntervalSince1970: 1000)))
+        history.add(HistoryEntry(id: UUID(), sourceText: "new two", translation: "neu zwei",
+                                 sourceLanguageCode: "en", targetLanguageCode: "de",
+                                 timestamp: Date(timeIntervalSince1970: 2000)))
+        let viewModel = TranslatorViewModel(service: MockTranslationService(),
+                                            preferences: makeTestPreferences(), history: history)
+        XCTAssertEqual(viewModel.historyEntries.map(\.sourceText), ["new two", "old one"],
+                       "The window must start with the stored history, newest first")
     }
 
 }

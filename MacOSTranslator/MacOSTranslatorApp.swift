@@ -80,6 +80,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
 
         setupGlobalShortcut()
+        setupAlwaysOnTop()
+    }
+
+    // MARK: - M7: always-on-top (floating window)
+
+    /// Pins the translator window above all other windows while the
+    /// "Floating window" preference is on. Follows the preference live, so
+    /// toggling it in Preferences applies immediately.
+    private func setupAlwaysOnTop() {
+        Preferences.shared.$alwaysOnTop
+            .sink { [weak self] _ in self?.applyAlwaysOnTop() }
+            .store(in: &cancellables)
+        applyAlwaysOnTop()
+    }
+
+    /// Applies the current always-on-top preference to every translator window.
+    private func applyAlwaysOnTop() {
+        let level: NSWindow.Level = Preferences.shared.alwaysOnTop ? .floating : .normal
+        for window in NSApp.windows where window.identifier?.rawValue == "translator" {
+            window.level = level
+        }
     }
 
     // MARK: - M4: global shortcut
@@ -215,6 +236,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // must never reopen a Preferences window the user closed.
         NSApp.activate(ignoringOtherApps: true)
         raiseAppWindow("translator")
+        // M7: re-apply the floating level in case the window was just opened.
+        applyAlwaysOnTop()
     }
 
     @objc private func openPreferences() {

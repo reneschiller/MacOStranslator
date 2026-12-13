@@ -87,7 +87,7 @@ Layout modeled on DeepL / Google Translate:
 | Preferred target language | English | Used in Flow A |
 | Source language mode | Auto-detect | Or a fixed language; the fixed source cannot equal the preferred target (the Preferences UI prevents it) |
 | Fallback target language | German | Used when the source language (detected or fixed) equals the target language; if it equals the source too, the preferred target is tried next, then the first other supported language. Must differ from the preferred target language (the Preferences UI enforces it) |
-| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, fallback German, source auto-detect, trigger double Cmd+C (launch at login is left unchanged) |
+| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off (launch at login is left unchanged) |
 | Trigger shortcut | Double Cmd+C | Recordable double-press chord (e.g. double Cmd+C, double Cmd+X); two presses within 500 ms count as one trigger |
 | Floating window (always on top) | Off | Pin the window above others |
 | Launch at login | Off | Needed for shortcut to work anytime |

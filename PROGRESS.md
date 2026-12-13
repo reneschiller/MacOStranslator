@@ -15,9 +15,68 @@ owner has accepted it.
 | M4 | Global shortcut: double-press detection, accessibility permission flow | **Done — pending owner acceptance** |
 | M5 | Text capture from clipboard on trigger | **Done — pending owner acceptance** |
 | M6 | Polish: copy button, auto-select, swap, window position, error states | **Done — pending owner acceptance** |
-| M7 | Should-haves: always-on-top, history, recordable shortcut | Not started |
+| M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
 
-## Current milestone: M6 — Polish
+## Current milestone: M7 — Should-haves (always-on-top, history)
+
+- Status: done, pending owner acceptance. (The recordable shortcut part was
+  already built in M4; M7 adds always-on-top and the history.)
+- What was built:
+  - **Floating window (always on top):** a new "Floating window (always on
+    top)" toggle in Preferences (Window section, default off, persisted).
+    While on, the translator window is pinned above all other windows; the
+    toggle applies live and is re-applied when the window is opened. "Reset
+    to defaults" restores it to off (launch at login is still left unchanged;
+    SPEC.md section 5 reset row updated to match).
+  - **Translation history:** every successful translation (typed, debounced,
+    or shortcut-triggered) is stored via SwiftData — the last 20, newest
+    first, on disk inside the app only, no cloud. A new **History** button in
+    the translator window opens a sheet listing the entries (languages +
+    one-line previews); clicking an entry restores its text and languages and
+    translates again without adding a duplicate entry; **Clear** deletes all.
+    History survives app relaunches.
+  - The history sits behind a small `HistoryStoring` protocol (real:
+    `SwiftDataHistoryStore`, tests: in-memory mock), same pattern as the
+    translation/clipboard/shortcut wrappers.
+- How it works internally (for the record): new `HistoryStore.swift`
+  (SwiftData `@Model` + store + shared on-disk container) and
+  `HistoryView.swift` (history sheet). `Preferences` gained the persisted
+  `alwaysOnTop` flag; the AppDelegate observes it and sets the translator
+  window's level to `.floating`/`.normal`. `TranslatorViewModel` records each
+  successful translation, exposes `historyEntries`, and offers
+  `restoreFromHistory`/`clearHistory`. Notable fix found by the tests: the
+  `ModelContainer` must be retained by the store — dropping it made inserts
+  crash inside SwiftData (reproduced standalone, then fixed).
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  112 tests green (12 new M7 tests): always-on-top default/persistence/reset,
+  history newest-first ordering, the 20-entry cap, clear, recording on manual
+  and shortcut-triggered translations, no recording on failure or on history
+  restore, startup loading, and the view-model list. Run twice to confirm
+  stability after the container-lifetime fix.
+- Known issues:
+  - The real floating-window behavior and the history sheet layout are visual
+    — check them by hand with the release build (`m7` asset).
+  - Ad-hoc signing: right-click the app → Open → Open once per new build;
+    re-grant Accessibility after replacing the app if needed.
+  - Same M2–M6 notes still apply (on-device model download on first
+    translation, launch-at-login registration ignored inside unit tests).
+- Owner should check next (using the `m7` release asset):
+  1. Download the `m7` release, unzip, right-click the app → Open → Open.
+  2. Translate a few texts (type them or use double Cmd+C on selected text),
+     then click **History** in the translator window → newest first, with
+     language labels and previews. Click an entry → the text is back in the
+     left box and translated; the history must not grow. **Clear** empties it.
+     Quit and relaunch → history still there (max 20).
+  3. Preferences → **Floating window (always on top)** → on: the translator
+     window stays above other windows; off: normal. Quit/relaunch → remembered.
+  4. Preferences → **Reset to defaults** → floating window off again; launch
+     at login untouched.
+  5. Shortcut section still shows **Double ⌘C** and "Record…" still works
+     (unchanged from M4).
+  6. On GitHub, open the Actions tab and confirm the build+test workflow ran
+     green on the push.
+
+## Previous milestone: M6 — Polish
 
 - Status: done; owner acceptance items fixed (three functional items plus four layout fixes, see below), pending owner re-acceptance.
 - Owner acceptance layout fixes (all within M6, with screenshots):

@@ -30,6 +30,10 @@ final class TranslatorViewModel: ObservableObject {
     /// M6: whether the Accessibility permission for the global shortcut is
     /// granted; re-checked periodically so the hint appears/disappears live.
     @Published var accessibilityGranted: Bool = true
+    /// M7: the most recent translations (newest first), shown in the History sheet.
+    @Published var historyEntries: [HistoryEntry] = []
+    /// M7: whether the History sheet is open.
+    @Published var showsHistory: Bool = false
 
     /// The persisted preferences (M3). The window starts from these values and
     /// follows changes made in the Preferences window; the dropdowns in the
@@ -44,17 +48,25 @@ final class TranslatorViewModel: ObservableObject {
     private let clipboard: ClipboardWriting
     /// M6: checks the Accessibility permission (injected so tests can stub it).
     private let isAccessibilityGranted: @Sendable () -> Bool
+    /// M7: the in-app history store (injected so tests can use a mock).
+    private let history: HistoryStoring
+    /// M7: while restoring a history entry, its re-translation must not be
+    /// recorded as a new history entry.
+    private var suppressHistoryRecording = false
     private var permissionTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
-    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer(), triggeredText: TriggeredTextStore = .shared, clipboard: ClipboardWriting = SystemClipboardWriter(), isAccessibilityGranted: @Sendable @escaping () -> Bool = { true }) {
+    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer(), triggeredText: TriggeredTextStore = .shared, clipboard: ClipboardWriting = SystemClipboardWriter(), isAccessibilityGranted: @Sendable @escaping () -> Bool = { true }, history: HistoryStoring = NullHistoryStore()) {
         self.service = service
         self.preferences = preferences
         self.debouncer = debouncer
         self.triggeredText = triggeredText
         self.clipboard = clipboard
         self.isAccessibilityGranted = isAccessibilityGranted
+        self.history = history
         self.accessibilityGranted = isAccessibilityGranted()
+        // M7: start with the stored history (newest first).
+        self.historyEntries = history.recent(limit: SwiftDataHistoryStore.maxEntries)
         _sourceLanguage = Published(initialValue: preferences.effectiveSourceLanguage)
         _targetLanguage = Published(initialValue: preferences.preferredTargetLanguage)
         // Follow changes made in the Preferences window while this window is open.
@@ -186,6 +198,10 @@ final class TranslatorViewModel: ObservableObject {
         defer { isTranslating = false }
         do {
             translation = try await service.translate(text: sourceText, from: sourceLanguage, to: targetLanguage)
+            // M7: every successful translation goes into the in-app history.
+            if !suppressHistoryRecording, !translation.isEmpty {
+                recordHistory()
+            }
         } catch {
             translation = ""
             // M6: map the low-level error to a user-facing state (unsupported
@@ -213,5 +229,43 @@ final class TranslatorViewModel: ObservableObject {
         debouncer.schedule { [weak self] in
             Task { await self?.translateNow() }
         }
+    }
+
+    // MARK: - M7: history
+
+    /// Stores the current successful translation in the history (last 20 kept)
+    /// and refreshes the published list shown in the History sheet.
+    private func recordHistory() {
+        let entry = HistoryEntry(
+            id: UUID(),
+            sourceText: sourceText,
+            translation: translation,
+            sourceLanguageCode: (sourceLanguage ?? detectedLanguage)?.code,
+            targetLanguageCode: targetLanguage.code,
+            timestamp: Date()
+        )
+        history.add(entry)
+        historyEntries = history.recent(limit: SwiftDataHistoryStore.maxEntries)
+    }
+
+    /// M7: clicking a history entry puts its source text back into the source
+    /// box, restores the languages, and translates it again. The restore is
+    /// not recorded as a new history entry.
+    func restoreFromHistory(_ entry: HistoryEntry) async {
+        sourceLanguage = entry.sourceLanguageCode.flatMap { SupportedLanguage.with(code: $0) }
+        if let target = SupportedLanguage.with(code: entry.targetLanguageCode) {
+            targetLanguage = target
+        }
+        suppressHistoryRecording = true
+        sourceText = entry.sourceText
+        debouncer.cancel() // the immediate translation below replaces the debounced one
+        await translateNow()
+        suppressHistoryRecording = false
+    }
+
+    /// M7: deletes the whole in-app history.
+    func clearHistory() {
+        history.clear()
+        historyEntries = []
     }
 }

@@ -68,6 +68,13 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Section("Window") {
+                // M7: pin the translator window above all other windows.
+                Toggle("Floating window (always on top)", isOn: $preferences.alwaysOnTop)
+                Text("Keeps the translator window above all other windows, so it is always visible.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("General") {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
                 Text("Starts MacOSTranslator automatically when you log in, so the global shortcut is always available.")
@@ -77,8 +84,8 @@ struct PreferencesView: View {
                 Button("Reset to defaults") {
                     preferences.resetToDefaults()
                 }
-                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C.")
-                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, and the double Cmd+C trigger shortcut. Launch at login is left unchanged.")
+                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off.")
+                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, and floating window off. Launch at login is left unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

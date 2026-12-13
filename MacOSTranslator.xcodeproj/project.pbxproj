@@ -37,6 +37,9 @@
 		B00000000000000000000A1 /* ErrorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A0 /* ErrorState.swift */; };
 		B00000000000000000000A2 /* WindowFrameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A1 /* WindowFrameStore.swift */; };
 		B00000000000000000000A3 /* WindowFrameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A1 /* WindowFrameStore.swift */; };
+		B00000000000000000000B0 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B0 /* HistoryStore.swift */; };
+		B00000000000000000000B1 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B1 /* HistoryView.swift */; };
+		B00000000000000000000B2 /* HistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000B0 /* HistoryStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -69,6 +72,8 @@
 		A00000000000000000000090 /* ClipboardCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardCapture.swift; sourceTree = "<group>"; };
 		A00000000000000000000A0 /* ErrorState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorState.swift; sourceTree = "<group>"; };
 		A00000000000000000000A1 /* WindowFrameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFrameStore.swift; sourceTree = "<group>"; };
+		A00000000000000000000B0 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
+		A00000000000000000000B1 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +122,8 @@
 				A00000000000000000000090 /* ClipboardCapture.swift */,
 				A00000000000000000000A0 /* ErrorState.swift */,
 				A00000000000000000000A1 /* WindowFrameStore.swift */,
+				A00000000000000000000B0 /* HistoryStore.swift */,
+				A00000000000000000000B1 /* HistoryView.swift */,
 			);
 			path = MacOSTranslator;
 			sourceTree = "<group>";
@@ -243,6 +250,8 @@
 				B00000000000000000000090 /* ClipboardCapture.swift in Sources */,
 				B00000000000000000000A0 /* ErrorState.swift in Sources */,
 				B00000000000000000000A2 /* WindowFrameStore.swift in Sources */,
+				B00000000000000000000B0 /* HistoryStore.swift in Sources */,
+				B00000000000000000000B1 /* HistoryView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -264,6 +273,7 @@
 				B00000000000000000000091 /* ClipboardCapture.swift in Sources */,
 				B00000000000000000000A1 /* ErrorState.swift in Sources */,
 				B00000000000000000000A3 /* WindowFrameStore.swift in Sources */,
+				B00000000000000000000B2 /* HistoryStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
