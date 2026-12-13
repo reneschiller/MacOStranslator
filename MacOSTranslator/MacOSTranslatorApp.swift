@@ -48,6 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var accessibilityMenuItem: NSMenuItem?
     /// Watches for the double-press trigger system-wide (M4).
     private var shortcutMonitor: CGEventTapShortcutMonitor?
+    /// Detects whether the clipboard changed on a trigger (M5).
+    private let clipboardChangeDetector = ClipboardChangeDetector(clipboard: SystemClipboardCapture())
+    /// Hands text captured by the trigger over to the translator window (M5).
+    private let triggeredTextStore = TriggeredTextStore.shared
     /// Re-checks the Accessibility permission until it is granted.
     private var permissionPollTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
@@ -84,9 +88,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupGlobalShortcut() {
         let monitor = CGEventTapShortcutMonitor(chord: Preferences.shared.triggerChord)
         monitor.onTrigger = { [weak self] in
-            // A double-press of the chord brings the translator window to the
-            // front (filling it with the selected text is M5).
-            DispatchQueue.main.async { self?.openTranslator() }
+            // A double-press of the chord fires the M5 capture pipeline.
+            DispatchQueue.main.async { self?.handleShortcutTrigger() }
+        }
+        monitor.onFirstPress = { [weak self] in
+            // The first press passes through and performs the user's copy/cut;
+            // note the clipboard state before that happens as the baseline.
+            DispatchQueue.main.async { self?.clipboardChangeDetector.noteBaseline() }
         }
         shortcutMonitor = monitor
         // Follow a newly recorded chord from the Preferences window.
@@ -103,6 +111,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.async {
             self.showAccessibilityExplanationIfNeeded()
         }
+    }
+
+    /// M5: runs when the double-press trigger fires. Reads the clipboard only
+    /// if it changed since the first press copied something; when nothing was
+    /// selected the trigger is silently ignored (no window, no message). When
+    /// text was captured, it is handed to the translator window, which fills
+    /// its source box and translates into the preferred target language.
+    private func handleShortcutTrigger() {
+        guard let text = clipboardChangeDetector.captureIfChanged() else { return }
+        triggeredTextStore.pendingText.send(text)
+        openTranslator()
     }
 
     /// Starts or stops the event tap depending on the Accessibility permission.

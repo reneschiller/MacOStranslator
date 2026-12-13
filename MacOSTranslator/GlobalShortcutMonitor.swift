@@ -91,6 +91,13 @@ final class CGEventTapShortcutMonitor: GlobalShortcutMonitoring {
         get { lock.lock(); defer { lock.unlock() }; return _onTrigger }
         set { lock.lock(); _onTrigger = newValue; lock.unlock() }
     }
+    /// Fires when the first press of the chord passes through (M5: that press
+    /// performs the user's copy, so it is the baseline for clipboard capture).
+    private var _onFirstPress: (@Sendable () -> Void)?
+    var onFirstPress: (@Sendable () -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return _onFirstPress }
+        set { lock.lock(); _onFirstPress = newValue; lock.unlock() }
+    }
 
     private(set) var isRunning = false
     private var tap: CFMachPort?
@@ -147,7 +154,14 @@ final class CGEventTapShortcutMonitor: GlobalShortcutMonitoring {
     /// the unit tests can drive the same path the tap callback uses.
     /// Returns the decision for that event.
     func handleKeyPress(key: String, modifiers: UInt, timestamp: TimeInterval) -> DoublePressDetector.Decision {
-        let decision = detector.process(KeyPress(key: key, modifiers: modifiers, timestamp: timestamp))
+        let press = KeyPress(key: key, modifiers: modifiers, timestamp: timestamp)
+        let decision = detector.process(press)
+        // A chord press that passes through is the first press of a pair: the
+        // user's own copy/cut happens with it, so notify the M5 baseline hook.
+        if decision == .passThrough && detector.matches(press) {
+            let firstPress = onFirstPress
+            DispatchQueue.main.async { firstPress?() }
+        }
         if case .swallowAndTrigger = decision {
             let callback = onTrigger
             DispatchQueue.main.async { callback?() }

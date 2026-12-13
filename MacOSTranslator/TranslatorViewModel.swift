@@ -27,12 +27,15 @@ final class TranslatorViewModel: ObservableObject {
     let preferences: Preferences
     private let service: TranslationService
     private let debouncer: Debouncer
+    /// Receives text captured by the global shortcut (M5).
+    private let triggeredText: TriggeredTextStore
     private var cancellables = Set<AnyCancellable>()
 
-    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer()) {
+    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer(), triggeredText: TriggeredTextStore = .shared) {
         self.service = service
         self.preferences = preferences
         self.debouncer = debouncer
+        self.triggeredText = triggeredText
         _sourceLanguage = Published(initialValue: preferences.effectiveSourceLanguage)
         _targetLanguage = Published(initialValue: preferences.preferredTargetLanguage)
         // Follow changes made in the Preferences window while this window is open.
@@ -51,6 +54,32 @@ final class TranslatorViewModel: ObservableObject {
                 if self?.sourceLanguage != effective { self?.sourceLanguage = effective }
             }
             .store(in: &cancellables)
+        // M5: text captured by the global shortcut lands in the source box and
+        // is translated immediately. The CurrentValueSubject replays the pending
+        // value, so a window opened only after the trigger still gets it.
+        triggeredText.pendingText
+            .compactMap { $0 }
+            .sink { [weak self] text in
+                Task {
+                    await self?.applyTriggeredText(text)
+                    // Consume the text so a window reopened later starts clean.
+                    self?.triggeredText.pendingText.send(nil)
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Fills the source box with text captured by the global shortcut and
+    /// translates it immediately into the preferred target language (M5, Flow A).
+    func applyTriggeredText(_ text: String) async {
+        // The shortcut flow always uses the stored preferences — auto-detect
+        // (or the fixed source) and the preferred target — not whatever the
+        // window's session dropdowns happened to show.
+        sourceLanguage = preferences.effectiveSourceLanguage
+        targetLanguage = preferences.preferredTargetLanguage
+        sourceText = text
+        debouncer.cancel() // the immediate translation below replaces the debounced one
+        await translateNow()
     }
 
     /// Translates the current source text immediately (Translate button).

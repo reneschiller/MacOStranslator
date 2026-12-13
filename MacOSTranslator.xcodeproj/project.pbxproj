@@ -31,6 +31,8 @@
 		B00000000000000000000080 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ShortcutRecorder.swift */; };
 		B00000000000000000000081 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000080 /* ShortcutRecorder.swift */; };
 		B00000000000000000000082 /* GlobalShortcutMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000072 /* GlobalShortcutMonitor.swift */; };
+		B00000000000000000000090 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000090 /* ClipboardCapture.swift */; };
+		B00000000000000000000091 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000090 /* ClipboardCapture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,6 +62,7 @@
 		A00000000000000000000071 /* DoublePressDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoublePressDetector.swift; sourceTree = "<group>"; };
 		A00000000000000000000072 /* GlobalShortcutMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutMonitor.swift; sourceTree = "<group>"; };
 		A00000000000000000000080 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
+		A00000000000000000000090 /* ClipboardCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardCapture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,6 +108,7 @@
 				A00000000000000000000071 /* DoublePressDetector.swift */,
 				A00000000000000000000072 /* GlobalShortcutMonitor.swift */,
 				A00000000000000000000080 /* ShortcutRecorder.swift */,
+				A00000000000000000000090 /* ClipboardCapture.swift */,
 			);
 			path = MacOSTranslator;
 			sourceTree = "<group>";
@@ -228,6 +232,7 @@
 				B00000000000000000000071 /* DoublePressDetector.swift in Sources */,
 				B00000000000000000000072 /* GlobalShortcutMonitor.swift in Sources */,
 				B00000000000000000000080 /* ShortcutRecorder.swift in Sources */,
+				B00000000000000000000090 /* ClipboardCapture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -246,6 +251,7 @@
 				B00000000000000000000074 /* DoublePressDetector.swift in Sources */,
 				B00000000000000000000081 /* ShortcutRecorder.swift in Sources */,
 				B00000000000000000000082 /* GlobalShortcutMonitor.swift in Sources */,
+				B00000000000000000000091 /* ClipboardCapture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

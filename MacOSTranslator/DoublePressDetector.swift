@@ -71,6 +71,16 @@ final class DoublePressDetector: @unchecked Sendable {
         return .passThrough
     }
 
+    /// True when `press` matches the current chord, regardless of timing.
+    /// Used by the monitor to tell a chord's first press (which passes through
+    /// and performs the user's copy) apart from unrelated keys — that is when
+    /// the clipboard baseline for M5 capture is noted.
+    func matches(_ press: KeyPress) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return chord.matches(key: press.key, modifiers: press.modifiers)
+    }
+
     /// Forgets any pending first press (e.g. when the monitor stops).
     func reset() {
         lock.lock(); lastMatchingPress = nil; lock.unlock()

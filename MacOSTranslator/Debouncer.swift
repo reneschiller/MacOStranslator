@@ -26,4 +26,13 @@ final class Debouncer: @unchecked Sendable {
         lock.unlock()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
+
+    /// Cancels a pending action, if any. Used when a translation is triggered
+    /// immediately (M5 shortcut flow) so the debounced copy does not run again.
+    func cancel() {
+        lock.lock()
+        workItem?.cancel()
+        workItem = nil
+        lock.unlock()
+    }
 }

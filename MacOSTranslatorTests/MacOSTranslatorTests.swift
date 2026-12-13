@@ -4,9 +4,12 @@ import Combine
 /// Unit tests for the app.
 ///
 /// The files under test (SupportedLanguage, TranslationService, Debouncer,
-/// TranslatorViewModel, TranslatorState) are compiled directly into this test
-/// target, so no app host or import of the app module is needed. The real
-/// Translation framework is replaced by `MockTranslationService`.
+/// TranslatorViewModel, TranslatorState, Preferences, ShortcutChord,
+/// DoublePressDetector, ShortcutRecorder, GlobalShortcutMonitor,
+/// ClipboardCapture) are compiled directly into this test target, so no app
+/// host or import of the app module is needed. The real Translation framework
+/// and the real pasteboard are replaced by `MockTranslationService` and
+/// `MockClipboard`.
 
 /// Stand-in for the real on-device translation engine: returns a canned
 /// result and records every call so tests can verify what was requested.
@@ -24,6 +27,21 @@ final class MockTranslationService: TranslationService, @unchecked Sendable {
 
     func detectLanguage(for text: String) -> SupportedLanguage? {
         detected
+    }
+}
+
+/// Stand-in for the real pasteboard (M5): tests move the change count by
+/// hand to simulate a copy/cut performed by another app.
+final class MockClipboard: ClipboardCapturing, @unchecked Sendable {
+    private(set) var changeCount: Int = 0
+    var text: String?
+
+    func currentText() -> String? { text }
+
+    /// Simulates a copy (or cut) in another app: new content, change count moves.
+    func copy(_ newText: String?) {
+        text = newText
+        changeCount += 1
     }
 }
 
@@ -818,6 +836,222 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(monitor.handleKeyPress(key: "Q", modifiers: cmd, timestamp: 2000.0), .passThrough)
         XCTAssertEqual(monitor.handleKeyPress(key: "Q", modifiers: cmd, timestamp: 2000.1), .swallowAndTrigger,
                        "New chord must trigger after setChord")
+    }
+
+    // MARK: - M5: clipboard change detection (mocked pasteboard)
+
+    func testCaptureReturnsNilWhenClipboardDidNotChange() {
+        let clipboard = MockClipboard()
+        let detector = ClipboardChangeDetector(clipboard: clipboard)
+        detector.noteBaseline()
+        XCTAssertNil(detector.captureIfChanged(),
+                     "No clipboard change -> no text; the trigger must be silently ignored")
+    }
+
+    func testCaptureReturnsCopiedTextWhenClipboardChanged() {
+        let clipboard = MockClipboard()
+        let detector = ClipboardChangeDetector(clipboard: clipboard)
+        detector.noteBaseline() // the chord's first press passes through
+        clipboard.copy("Hello world") // the user's own copy
+        XCTAssertEqual(detector.captureIfChanged(), "Hello world")
+    }
+
+    func testCaptureConsumesTheChange() {
+        let clipboard = MockClipboard()
+        let detector = ClipboardChangeDetector(clipboard: clipboard)
+        detector.noteBaseline()
+        clipboard.copy("Hello")
+        XCTAssertEqual(detector.captureIfChanged(), "Hello")
+        XCTAssertNil(detector.captureIfChanged(),
+                     "Without a new copy, a later trigger must find no change")
+    }
+
+    func testCaptureIgnoresNonTextClipboardContent() {
+        let clipboard = MockClipboard()
+        let detector = ClipboardChangeDetector(clipboard: clipboard)
+        detector.noteBaseline()
+        clipboard.copy(nil) // e.g. an image was copied: the count moves but there is no text
+        XCTAssertNil(detector.captureIfChanged(), "Non-text clipboard content must not be captured")
+    }
+
+    func testCaptureIgnoresBlankText() {
+        let clipboard = MockClipboard()
+        let detector = ClipboardChangeDetector(clipboard: clipboard)
+        detector.noteBaseline()
+        clipboard.copy("  \n  ")
+        XCTAssertNil(detector.captureIfChanged(), "Whitespace-only content must be treated as no capture")
+    }
+
+    func testFullTriggerFlowWithAndWithoutSelection() {
+        let clipboard = MockClipboard()
+        let detector = ClipboardChangeDetector(clipboard: clipboard)
+        // With a selection: first press baseline, then the user's copy, then the trigger.
+        detector.noteBaseline()
+        clipboard.copy("Bonjour")
+        XCTAssertEqual(detector.captureIfChanged(), "Bonjour")
+        // With nothing selected: the first press copies nothing, so the trigger is ignored.
+        detector.noteBaseline()
+        XCTAssertNil(detector.captureIfChanged(), "Nothing selected -> clipboard unchanged -> silently ignore")
+    }
+
+    // MARK: - M5: first-press baseline hook
+
+    func testDetectorMatchesIdentifiesChordPressesRegardlessOfTiming() {
+        let detector = DoublePressDetector(chord: .default, window: 0.5)
+        let cmd = ModifierFlag.command.rawValue
+        XCTAssertTrue(detector.matches(KeyPress(key: "C", modifiers: cmd, timestamp: 1000.0)))
+        XCTAssertFalse(detector.matches(KeyPress(key: "C", modifiers: 0, timestamp: 1000.0)),
+                       "Plain C is not the chord")
+        XCTAssertFalse(detector.matches(KeyPress(key: "X", modifiers: cmd, timestamp: 1000.0)),
+                       "Cmd+X is not the Cmd+C chord")
+    }
+
+    @MainActor
+    func testMonitorFiresOnFirstPressOnlyForChordPresses() async {
+        final class Counter: @unchecked Sendable {
+            private var value = 0
+            private let lock = NSLock()
+            func increment() { lock.lock(); value += 1; lock.unlock() }
+            var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+        }
+        let firstPresses = Counter()
+        let triggers = Counter()
+        let monitor = CGEventTapShortcutMonitor(chord: .default, window: 0.5)
+        monitor.onFirstPress = { firstPresses.increment() }
+        monitor.onTrigger = { triggers.increment() }
+        let cmd = ModifierFlag.command.rawValue
+        // Unrelated key: passes through, no first-press callback.
+        XCTAssertEqual(monitor.handleKeyPress(key: "A", modifiers: 0, timestamp: 1000.0), .passThrough)
+        // First chord press: passes through and fires onFirstPress.
+        XCTAssertEqual(monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 1000.1), .passThrough)
+        // Second chord press: swallowed, fires the trigger, no extra first-press.
+        XCTAssertEqual(monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 1000.2), .swallowAndTrigger)
+        let deadline = Date().addingTimeInterval(2.0)
+        while (firstPresses.count != 1 || triggers.count != 1) && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(firstPresses.count, 1, "onFirstPress must fire exactly for the chord's first press")
+        XCTAssertEqual(triggers.count, 1)
+    }
+
+    @MainActor
+    func testEndToEndTriggerCapturesOnlyWhenClipboardChanged() async {
+        // The full M5 pipeline at the logic level: monitor -> first-press
+        // baseline -> clipboard change -> trigger -> captured text.
+        final class Box: @unchecked Sendable {
+            private var values: [String?] = []
+            private let lock = NSLock()
+            func add(_ value: String?) { lock.lock(); values.append(value); lock.unlock() }
+            var all: [String?] { lock.lock(); defer { lock.unlock() }; return values }
+        }
+        let clipboard = MockClipboard()
+        let capture = ClipboardChangeDetector(clipboard: clipboard)
+        let box = Box()
+        let monitor = CGEventTapShortcutMonitor(chord: .default, window: 0.5)
+        monitor.onFirstPress = { capture.noteBaseline() }
+        monitor.onTrigger = { box.add(capture.captureIfChanged()) }
+        let cmd = ModifierFlag.command.rawValue
+
+        // Scenario 1: text selected -> the first press copies -> trigger captures it.
+        monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 1000.0)
+        try? await Task.sleep(nanoseconds: 50_000_000) // let the baseline dispatch run
+        clipboard.copy("Selected text") // the user's own Cmd+C
+        monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 1000.2)
+
+        // Scenario 2: nothing selected -> no copy -> trigger silently ignored.
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 2000.0)
+        try? await Task.sleep(nanoseconds: 50_000_000) // let the baseline dispatch run
+        monitor.handleKeyPress(key: "C", modifiers: cmd, timestamp: 2000.2)
+
+        let deadline = Date().addingTimeInterval(2.0)
+        while box.all.count < 2 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(box.all, ["Selected text", nil],
+                       "First trigger captures the copied text; the second (nothing selected) is silently ignored")
+    }
+
+    // MARK: - M5: capture pipeline fills the window and translates
+
+    @MainActor
+    func testApplyTriggeredTextFillsSourceAndTranslatesIntoPreferredTarget() async {
+        let prefs = makeTestPreferences()
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
+        let mock = MockTranslationService()
+        mock.result = "Bonjour le monde"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        await viewModel.applyTriggeredText("Hello world")
+        XCTAssertEqual(viewModel.sourceText, "Hello world", "Captured text must land in the source box")
+        XCTAssertEqual(viewModel.translation, "Bonjour le monde", "It must be translated immediately")
+        XCTAssertEqual(mock.calls.count, 1, "The shortcut flow translates exactly once (no debounced duplicate)")
+        XCTAssertNil(mock.calls[0].source, "Auto-detect mode passes a nil source")
+        XCTAssertEqual(mock.calls[0].target.code, "fr", "Must translate into the preferred target from preferences")
+        XCTAssertEqual(viewModel.detectedLanguage, .english)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testApplyTriggeredTextResetsSessionDropdownsToPreferences() async {
+        let prefs = makeTestPreferences() // auto-detect, preferred target German
+        let mock = MockTranslationService()
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        // Leftover session choices in an already-open window.
+        viewModel.targetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
+        viewModel.sourceLanguage = SupportedLanguage(code: "it", name: "Italian")
+        await viewModel.applyTriggeredText("Hello world")
+        XCTAssertEqual(viewModel.targetLanguage, .german, "The trigger must reset the target to the preferred language")
+        XCTAssertNil(viewModel.sourceLanguage, "The trigger must reset the source to auto-detect")
+        XCTAssertNil(mock.calls[0].source)
+        XCTAssertEqual(mock.calls[0].target, .german)
+    }
+
+    @MainActor
+    func testApplyTriggeredTextUsesFixedSourceFromPreferences() async {
+        let prefs = makeTestPreferences()
+        prefs.sourceLanguageMode = .fixed
+        prefs.fixedSourceLanguage = SupportedLanguage(code: "es", name: "Spanish")
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        await viewModel.applyTriggeredText("Hola mundo")
+        XCTAssertEqual(viewModel.sourceLanguage?.code, "es")
+        XCTAssertEqual(mock.calls[0].source?.code, "es", "Fixed source mode must pass the fixed language to the engine")
+        XCTAssertEqual(mock.calls[0].target, .german)
+    }
+
+    @MainActor
+    func testApplyTriggeredTextAppliesSameLanguageFallback() async {
+        let prefs = makeTestPreferences() // preferred target German, fallback English
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german // captured text is German while the target is German
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        await viewModel.applyTriggeredText("Hallo Welt")
+        XCTAssertEqual(viewModel.targetLanguage, .english, "German text with German target must fall back to English")
+        XCTAssertEqual(mock.calls[0].target, .english)
+        XCTAssertEqual(viewModel.translation, "Hello world")
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testTriggeredTextStoreDeliversCapturedTextToTheViewModel() async {
+        let store = TriggeredTextStore()
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(),
+                                            debouncer: Debouncer(delay: 60), triggeredText: store)
+        store.pendingText.send("Hello world") // what the AppDelegate does on a trigger
+        let deadline = Date().addingTimeInterval(2.0)
+        while (viewModel.translation.isEmpty || store.pendingText.value != nil) && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(viewModel.sourceText, "Hello world")
+        XCTAssertEqual(viewModel.translation, "Hallo Welt")
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertNil(store.pendingText.value, "The captured text must be consumed after applying")
     }
 
 }
