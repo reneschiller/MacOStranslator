@@ -1,0 +1,188 @@
+import Foundation
+import AppKit
+import CoreGraphics
+import ApplicationServices
+
+/// Thin wrapper over macOS Accessibility trust (the permission the global
+/// keyboard hook needs). Kept separate so the rest of the app never touches
+/// the AX API directly.
+enum AccessibilityTrust {
+    /// True when the app is allowed to observe/control input system-wide.
+    /// With `prompt: true` the system shows its own permission dialog.
+    static func isTrusted(prompt: Bool = false) -> Bool {
+        // "AXTrustedCheckOptionPrompt" is the value of the kAXTrustedCheckOptionPrompt
+        // constant; using the literal avoids the Swift 6 concurrency error on the global var.
+        let options = ["AXTrustedCheckOptionPrompt": prompt] as CFDictionary
+        return AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// System Settings › Privacy & Security › Accessibility.
+    static func openSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+/// The global keyboard trigger behind the app (M4): watches key presses
+/// system-wide and fires `onTrigger` on a double-press of the recorded chord.
+/// The real implementation is `CGEventTapShortcutMonitor`; tests exercise the
+/// `DoublePressDetector` state machine directly instead.
+protocol GlobalShortcutMonitoring: AnyObject {
+    var onTrigger: (@Sendable () -> Void)? { get set }
+    var isRunning: Bool { get }
+    func start()
+    func stop()
+    /// Picks up a newly recorded chord.
+    func setChord(_ chord: ShortcutChord)
+}
+
+/// Watches key-down events system-wide via a `CGEventTap` and feeds them to a
+/// `DoublePressDetector`. The first press of the chord always passes through;
+/// the second press within 500 ms is swallowed (the tap returns nil for it)
+/// and fires the trigger.
+///
+/// Requires the Accessibility permission; `start()` does nothing until
+/// `AccessibilityTrust.isTrusted()` is true. All public methods are meant to be
+/// called on the main thread.
+final class CGEventTapShortcutMonitor: GlobalShortcutMonitoring {
+    private let lock = NSLock()
+    private var _onTrigger: (@Sendable () -> Void)?
+    var onTrigger: (@Sendable () -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return _onTrigger }
+        set { lock.lock(); _onTrigger = newValue; lock.unlock() }
+    }
+
+    private(set) var isRunning = false
+    private var tap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private let detector: DoublePressDetector
+
+    init(chord: ShortcutChord, window: TimeInterval = 0.5) {
+        self.detector = DoublePressDetector(chord: chord, window: window)
+    }
+
+    func setChord(_ chord: ShortcutChord) {
+        detector.setChord(chord)
+    }
+
+    /// Installs the event tap. No-op if already running or if the Accessibility
+    /// permission is missing (an event tap cannot be created without it).
+    func start() {
+        guard !isRunning, AccessibilityTrust.isTrusted() else { return }
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        guard let newTap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap, // active tap: returning nil from the callback swallows the event
+            eventsOfInterest: mask,
+            callback: Self.tapCallback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else {
+            return
+        }
+        tap = newTap
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, newTap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        runLoopSource = source
+        isRunning = true
+    }
+
+    func stop() {
+        if let tap { CFMachPortInvalidate(tap) }
+        if let source = runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        tap = nil
+        runLoopSource = nil
+        isRunning = false
+        detector.reset()
+    }
+
+    deinit {
+        stop()
+    }
+
+    /// Called from the event-tap callback for every key-down event.
+    /// Returns the decision for that event.
+    fileprivate func handleKeyPress(keyCode: UInt16, modifiers: UInt, timestamp: TimeInterval) -> DoublePressDetector.Decision {
+        let decision = detector.process(KeyPress(keyCode: keyCode, modifiers: modifiers, timestamp: timestamp))
+        if case .swallowAndTrigger = decision {
+            let callback = onTrigger
+            DispatchQueue.main.async { callback?() }
+        }
+        return decision
+    }
+
+    /// The C callback for the event tap. Runs on the main run loop (the loop
+    /// the source was added to). Returning nil deletes the event — that is how
+    /// the second press of the chord is swallowed.
+    private static let tapCallback: CGEventTapCallBack = { _, type, event, refcon in
+        guard type == .keyDown else {
+            return Unmanaged.passUnretained(event)
+        }
+        // Ignore auto-repeat (holding the key down must not count as presses).
+        guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
+            return Unmanaged.passUnretained(event)
+        }
+        let monitor = Unmanaged<CGEventTapShortcutMonitor>.fromOpaque(refcon!).takeUnretainedValue()
+        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        let deviceIndependent: CGEventFlags = [.maskShift, .maskControl, .maskAlternate, .maskCommand]
+        let modifiers = UInt(event.flags.intersection(deviceIndependent).rawValue)
+        let decision = monitor.handleKeyPress(
+            keyCode: keyCode,
+            modifiers: modifiers,
+            timestamp: CFAbsoluteTimeGetCurrent()
+        )
+        switch decision {
+        case .passThrough:
+            return Unmanaged.passUnretained(event)
+        case .swallowAndTrigger:
+            return nil // swallow the second press
+        }
+    }
+}
+
+/// Captures the next Command-based key press, used by the Preferences window
+/// to record a new trigger chord. Local monitor, so it only works while the
+/// Preferences window is active — which is exactly the recording flow.
+@MainActor
+final class ShortcutRecorder: ObservableObject {
+    @Published private(set) var isRecording = false
+    private var localMonitor: Any?
+    private var onCapture: ((ShortcutChord) -> Void)?
+
+    /// Starts recording; `onCapture` fires once with the recorded chord.
+    /// Only Command-based chords are accepted (a plain key press is passed
+    /// through untouched). Escape cancels the recording.
+    func start(onCapture: @escaping (ShortcutChord) -> Void) {
+        guard !isRecording else { return }
+        self.onCapture = onCapture
+        isRecording = true
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.isRecording else { return event }
+            if event.keyCode == 0x35 { // Escape
+                self.stop()
+                return nil
+            }
+            let mods = event.modifierFlags
+                .intersection([.command, .option, .control, .shift])
+                .rawValue
+            guard mods & ModifierFlag.command.rawValue != 0 else {
+                return event // no Command held: not a chord, let it through
+            }
+            let chord = ShortcutChord(keyCode: event.keyCode, modifiers: mods)
+            self.stop()
+            self.onCapture?(chord)
+            return nil // swallow the recorded key so it does not type anywhere
+        }
+    }
+
+    func stop() {
+        if let monitor = localMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        localMonitor = nil
+        isRecording = false
+        onCapture = nil
+    }
+}

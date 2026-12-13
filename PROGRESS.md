@@ -12,12 +12,76 @@ owner has accepted it.
 | M1 | Skeleton: Xcode project (SwiftUI, macOS 15), menu bar app, empty two-pane window, test target, CI build+test | **Done — pending owner acceptance** |
 | M2 | Manual translation: panes, language dropdowns, TranslationSession, auto-detect, translate button | **Done — pending owner acceptance** |
 | M3 | Preferences: target language, source mode, launch at login | **Done — pending owner acceptance** |
-| M4 | Global shortcut: double-press detection, accessibility permission flow | Not started |
+| M4 | Global shortcut: double-press detection, accessibility permission flow | **Done — pending owner acceptance** |
 | M5 | Text capture from clipboard on trigger | Not started |
 | M6 | Polish: copy button, auto-select, swap, window position, error states | Not started |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | Not started |
 
-## Current milestone: M3 — Preferences
+## Current milestone: M4 — Global shortcut
+
+- Status: done, pending owner acceptance.
+- What was built: the app now watches the keyboard system-wide and reacts to a
+  **double-press of a chord** (default: Cmd+C twice within 500 ms, like DeepL):
+  - The **first press always goes through normally** (your usual copy/cut still
+    works). Only the **second press within half a second is swallowed** and fires
+    the trigger, which brings the translator window to the front. Filling the
+    window with the selected text is M5.
+  - The chord is **recordable** in Preferences… (new "Shortcut" section, "Record…"
+    button; hold Cmd and press a key). It is stored as a preference and survives
+    restarts. Recording a **cut-based chord (Cmd+X) shows a warning first**,
+    because the first press then moves the selected text out of the other app.
+  - **Accessibility permission flow:** on first launch (without permission) the app
+    shows a plain-language explanation and a button that opens System Settings ›
+    Privacy & Security › Accessibility. The menu bar menu shows an
+    "Accessibility Access Needed — Enable…" item until permission is granted; the
+    app keeps checking and starts the keyboard watch automatically once granted.
+    Without the permission, manual mode keeps working and no shortcut fires.
+- How it works internally (for the record): a `CGEventTap` feeds key presses into
+  a small, unit-tested state machine (`DoublePressDetector`); the state machine
+  decides pass-through vs. swallow-and-trigger. The event tap, the permission
+  check and the recorder live behind thin wrappers so tests never touch the
+  real system hooks.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  52 tests green, including the new M4 tests: first press passes through, second
+  press inside/outside/at the edge of the 500 ms window, non-matching keys don't
+  disturb the timing, state resets after a trigger, chord matching (plain C and
+  Cmd+X do not match Cmd+C), chord re-recording, chord defaults/persistence, and
+  the destructive-chord flag.
+- Known issues:
+  - Real keyboard interception is not covered by automated tests (accepted per
+    SPEC.md section 10) — the owner must test the actual double Cmd+C in another
+    app using the **release build**, not the Xcode debugger (SPEC.md section 13:
+    from M4 on this is mandatory, because Accessibility behaves differently under
+    the debugger). After replacing the app, the Accessibility permission may need
+    to be granted again in System Settings.
+  - Ad-hoc signing: right-click the app → Open → Open once per new build.
+  - The trigger currently only raises the translator window; clipboard capture
+    and auto-translation on trigger are M5.
+  - Same M2/M3 notes still apply (on-device model download on first translation,
+    launch-at-login registration ignored inside unit tests).
+- Owner should check next:
+  1. Download the `m4` release, unzip, right-click the app → Open → Open.
+  2. On first launch, the explanation dialog about Accessibility access appears;
+     click "Open System Settings" and add MacOSTranslator under
+     Privacy & Security › Accessibility (you may need to remove and re-add it
+     after replacing the app). The menu bar menu shows "Accessibility Access
+     Needed — Enable…" until it is granted.
+  3. In any app (e.g. Notes or Safari), select some text and press Cmd+C twice
+     quickly: the first press copies as usual, the second is swallowed and the
+     translator window comes to the front. A single Cmd+C must still copy
+     normally with no window appearing.
+  4. Pressing Cmd+C twice with **nothing selected** currently still raises the
+     window (clipboard-change detection is M5).
+  5. Preferences… → Shortcut section shows "Double ⌘C"; click "Record…", press
+     e.g. Cmd+Shift+S, and the label updates and persists after quitting and
+     relaunching the app. Recording Cmd+X must show the cut warning first.
+  6. Without Accessibility permission (remove the app in System Settings), the
+     menu shows the "Enable…" item, no shortcut fires, and manual translation
+     still works.
+  7. On GitHub, open the Actions tab and confirm the build+test workflow ran
+     green on the push.
+
+## Previous milestone: M3 — Preferences
 
 - Status: done; six owner-reported items fixed plus three UI tweaks, pending owner re-acceptance.
 - UI tweaks (latest owner request):

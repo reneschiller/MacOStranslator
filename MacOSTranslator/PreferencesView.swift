@@ -5,6 +5,9 @@ import SwiftUI
 /// is saved immediately and applies to the translator window right away.
 struct PreferencesView: View {
     @ObservedObject private var preferences = Preferences.shared
+    @StateObject private var recorder = ShortcutRecorder()
+    /// A recorded chord awaiting confirmation because it is destructive (Cmd+X).
+    @State private var pendingDestructiveChord: ShortcutChord?
 
     var body: some View {
         Form {
@@ -37,6 +40,31 @@ struct PreferencesView: View {
                     }
                 }
             }
+            Section("Shortcut") {
+                HStack {
+                    Text("Trigger shortcut")
+                    Spacer()
+                    Text("Double \(preferences.triggerChord.displayString)")
+                        .foregroundStyle(.secondary)
+                    Button(recorder.isRecording ? "Press Cmd + a key…" : "Record…") {
+                        if recorder.isRecording {
+                            recorder.stop()
+                        } else {
+                            recorder.start { chord in
+                                if chord.isDestructive {
+                                    // Warn before saving a cut-based chord (Cmd+X).
+                                    pendingDestructiveChord = chord
+                                } else {
+                                    preferences.triggerChord = chord
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Press this shortcut twice quickly (within 0.5 s) in any app to open the translator. The first press still works normally; only the second press is used as the trigger. Requires Accessibility access.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("General") {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
                 Text("Starts MacOSTranslator automatically when you log in, so the global shortcut is always available.")
@@ -48,7 +76,18 @@ struct PreferencesView: View {
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 300)
+        .frame(width: 480, height: 360)
+        .alert("Use a cut shortcut?", item: $pendingDestructiveChord) { chord in
+            Button("Save \(chord.displayString)") {
+                preferences.triggerChord = chord
+                pendingDestructiveChord = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDestructiveChord = nil
+            }
+        } message: { chord in
+            Text("With \(chord.displayString) as the trigger, the first press cuts the selected text out of the other app and moves it into the translator.")
+        }
     }
 }
 

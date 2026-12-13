@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// Entry point of the app.
 ///
@@ -44,6 +45,12 @@ struct MacOSTranslatorApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
+    private var accessibilityMenuItem: NSMenuItem?
+    /// Watches for the double-press trigger system-wide (M4).
+    private var shortcutMonitor: CGEventTapShortcutMonitor?
+    /// Re-checks the Accessibility permission until it is granted.
+    private var permissionPollTimer: Timer?
+    private var cancellables = Set<AnyCancellable>()
     /// Set by the App so the menu items can open SwiftUI windows.
     var openWindow: OpenWindowAction?
 
@@ -57,12 +64,83 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.image = NSImage(systemSymbolName: "arrow.left.arrow.right.circle", accessibilityDescription: "MacOSTranslator")
         let menu = NSMenu()
         menu.delegate = self
+        accessibilityMenuItem = menuItem("Accessibility Access Needed — Enable…", action: #selector(openAccessibilitySettings))
+        menu.addItem(accessibilityMenuItem!)
+        menu.addItem(NSMenuItem.separator())
         menu.addItem(menuItem("Open Translator", action: #selector(openTranslator)))
         menu.addItem(menuItem("Preferences…", keyEquivalent: ",", action: #selector(openPreferences)))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(menuItem("Quit MacOSTranslator", keyEquivalent: "q", action: #selector(quit)))
         item.menu = menu
         statusItem = item
+
+        setupGlobalShortcut()
+    }
+
+    // MARK: - M4: global shortcut
+
+    /// Creates the keyboard monitor, starts it when the Accessibility
+    /// permission is granted, and keeps watching the permission until it is.
+    private func setupGlobalShortcut() {
+        let monitor = CGEventTapShortcutMonitor(chord: Preferences.shared.triggerChord)
+        monitor.onTrigger = { [weak self] in
+            // A double-press of the chord brings the translator window to the
+            // front (filling it with the selected text is M5).
+            DispatchQueue.main.async { self?.openTranslator() }
+        }
+        shortcutMonitor = monitor
+        // Follow a newly recorded chord from the Preferences window.
+        Preferences.shared.$triggerChord
+            .sink { monitor.setChord($0) }
+            .store(in: &cancellables)
+        updateShortcutMonitoring()
+        // Poll while the permission is missing so the tap starts as soon as
+        // the user grants it in System Settings (also re-checked on menu open).
+        permissionPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.updateShortcutMonitoring() }
+        }
+        // First run: explain in plain language why Accessibility is needed.
+        DispatchQueue.main.async {
+            self.showAccessibilityExplanationIfNeeded()
+        }
+    }
+
+    /// Starts or stops the event tap depending on the Accessibility permission.
+    private func updateShortcutMonitoring() {
+        guard let monitor = shortcutMonitor else { return }
+        if AccessibilityTrust.isTrusted() {
+            if !monitor.isRunning { monitor.start() }
+        } else if monitor.isRunning {
+            monitor.stop()
+        }
+        accessibilityMenuItem?.isHidden = AccessibilityTrust.isTrusted()
+    }
+
+    /// One-time first-run explanation of the Accessibility permission, with a
+    /// button that opens the right System Settings pane (SPEC.md section 7).
+    private func showAccessibilityExplanationIfNeeded() {
+        let defaults = UserDefaults.standard
+        let key = "hasShownAccessibilityExplanation"
+        guard !defaults.bool(forKey: key), !AccessibilityTrust.isTrusted() else { return }
+        defaults.set(true, forKey: key)
+        let alert = NSAlert()
+        alert.messageText = "MacOSTranslator needs Accessibility access"
+        alert.informativeText = """
+        To detect the global shortcut (for example pressing Cmd+C twice quickly) in any app, \
+        macOS requires Accessibility permission for MacOSTranslator. The first press always works \
+        normally — only the second press within half a second is used as the trigger. \
+        You can grant the permission in System Settings › Privacy & Security › Accessibility.
+        """
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Not Now")
+        if alert.runModal() == .alertFirstButtonReturn {
+            AccessibilityTrust.openSettings()
+        }
+        updateShortcutMonitoring()
+    }
+
+    @objc private func openAccessibilitySettings() {
+        AccessibilityTrust.openSettings()
     }
 
     private func menuItem(_ title: String, keyEquivalent: String = "", action: Selector) -> NSMenuItem {
@@ -75,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// active while the menu is open instead of demoting them.
     func menuWillOpen(_ menu: NSMenu) {
         NSApp.activate(ignoringOtherApps: true)
+        updateShortcutMonitoring()
         raiseAppWindows()
     }
 

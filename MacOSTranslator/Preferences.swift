@@ -43,6 +43,8 @@ final class Preferences: ObservableObject {
         static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
         static let fallbackLanguageCode = "fallbackLanguageCode"
         static let launchAtLogin = "launchAtLogin"
+        static let triggerShortcutKeyCode = "triggerShortcutKeyCode"
+        static let triggerShortcutModifiers = "triggerShortcutModifiers"
     }
 
     /// Language translations go into (default: German).
@@ -82,6 +84,15 @@ final class Preferences: ObservableObject {
         return SupportedLanguage.all.first { $0 != language }!
     }
 
+    /// The global trigger chord (M4): pressed twice within 500 ms in any app
+    /// to fire the shortcut. Default: double Command+C.
+    @Published var triggerChord: ShortcutChord {
+        didSet {
+            defaults.set(Int(triggerChord.keyCode), forKey: Keys.triggerShortcutKeyCode)
+            defaults.set(Int(triggerChord.modifiers), forKey: Keys.triggerShortcutModifiers)
+        }
+    }
+
     /// Start the app automatically at login (default: off).
     @Published var launchAtLogin: Bool {
         didSet {
@@ -100,6 +111,16 @@ final class Preferences: ObservableObject {
         self.fixedSourceLanguage = fixedCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
         let fallbackCode = defaults.string(forKey: Keys.fallbackLanguageCode)
         self.fallbackLanguage = fallbackCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
+        let chordKeyCode = UInt16(defaults.integer(forKey: Keys.triggerShortcutKeyCode))
+        let chordModifiers = UInt(defaults.integer(forKey: Keys.triggerShortcutModifiers))
+        if chordKeyCode != 0 {
+            self.triggerChord = ShortcutChord(
+                keyCode: chordKeyCode,
+                modifiers: chordModifiers != 0 ? chordModifiers : ModifierFlag.command.rawValue
+            )
+        } else {
+            self.triggerChord = .default
+        }
         self.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
     }
 
