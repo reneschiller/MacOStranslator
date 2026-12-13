@@ -23,12 +23,13 @@ owner has accepted it.
   re-acceptance. (The recordable shortcut part was already built in M4; M7
   adds always-on-top and the history.)
 - Owner acceptance fixes (both within M7):
-  1. **Copy button moved into the bottom action bar.** The "Copy" button no
-     longer sits alone in the bottom-right corner of the right pane; it now
-     sits in the left pane's bottom bar together with "History" and
-     "Translate", so all action buttons are in one place. Behavior is
-     unchanged (one click copies the translation, the button briefly shows
-     "Copied", disabled while the result is empty).
+  1. **Copy button placement, final:** the "Copy" button sits at the
+     bottom-LEFT corner of the translation (right) pane — right of the split
+     divider, under the translated text — matching the spec's UI layout
+     (SPEC.md section 4). It is NOT in the bottom action bar; "History" and
+     "Translate" stay in the left pane's bottom bar. Behavior is unchanged
+     (one click copies the translation, the button briefly shows "Copied",
+     disabled while the result is empty).
   2. **Text box font size preference.** Preferences → Window now has a
      "Text box font size" picker (Small / Medium / Large, default Medium).
      It is persisted like the other preferences, applies live to both the
@@ -91,10 +92,10 @@ owner has accepted it.
   4. Preferences → **Text box font size**: switch Small → Medium → Large and
      watch both text boxes (and the placeholder) in the open translator window
      change size immediately. Quit/relaunch → the choice is remembered.
-  5. In the translator window, the bottom bar now holds **History**,
-     **Translate**, and **Copy** together on the left; the right pane's
-     bottom-right corner no longer has a button. Copy still copies the
-     translation and briefly shows "Copied".
+  5. In the translator window: the left bottom bar holds **History** and
+     **Translate** only; the **Copy** button sits at the bottom-LEFT of the
+     right (translation) pane, just right of the divider. Copy still copies
+     the translation and briefly shows "Copied".
   6. Preferences → **Reset to defaults** → floating window off and font size
      Medium again; launch at login untouched. Quit/relaunch → still reset.
   7. Shortcut section still shows **Double ⌘C** and "Record…" still works

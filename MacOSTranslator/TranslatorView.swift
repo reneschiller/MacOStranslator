@@ -3,8 +3,9 @@ import AppKit
 
 /// The translator window: source and target language dropdowns on top with a
 /// swap button between them, two equal panes below — editable source text on
-/// the left (footer: detected language + character count + History/Translate/
-/// Copy buttons), the translation on the right. M6 polish: the swap
+/// the left (footer: detected language + character count + History/Translate
+/// buttons), the translation on the right (footer: Copy at the bottom-left).
+/// M6 polish: the swap
 /// button, Copy button, auto-selected result after a shortcut-triggered
 /// translation, remembered window position, character count, and clear error
 /// states (unsupported language, missing model, missing permission hint).
@@ -137,13 +138,6 @@ struct TranslatorView: View {
                             Task { await viewModel.translateNow() }
                         }
                         .keyboardShortcut(.defaultAction)
-                        // M6/M7 owner acceptance: Copy button lives with the
-                        // other action buttons in this bottom bar.
-                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
-                            viewModel.copyTranslation()
-                        }
-                        .disabled(viewModel.translation.isEmpty)
-                        .help("Copy the translation to the clipboard")
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -171,6 +165,18 @@ struct TranslatorView: View {
                                  isError: isError,
                                  selectAllSignal: $viewModel.selectResultSignal,
                                  fontSize: paneFontSize)
+                    }
+                    HStack {
+                        // M7 owner refinement: Copy sits at the bottom-LEFT of
+                        // the translation pane (right of the divider), per the
+                        // spec's UI layout (SPEC.md section 4) — not in the
+                        // bottom action bar with History/Translate.
+                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
+                            viewModel.copyTranslation()
+                        }
+                        .disabled(viewModel.translation.isEmpty)
+                        .help("Copy the translation to the clipboard")
+                        Spacer()
                     }
                 }
                 .frame(maxWidth: .infinity)
