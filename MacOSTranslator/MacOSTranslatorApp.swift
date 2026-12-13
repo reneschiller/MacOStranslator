@@ -21,6 +21,10 @@ struct MacOSTranslatorApp: App {
                     window.makeKeyAndOrderFront(nil)
                 }
             }
+            Button("Preferences…") {
+                // Opens the Settings scene declared below.
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
             Divider()
             Button("Quit MacOSTranslator") {
                 NSApp.terminate(nil)
@@ -30,6 +34,10 @@ struct MacOSTranslatorApp: App {
         Window("Translator", id: "translator") {
             TranslatorView()
                 .frame(minWidth: 700, minHeight: 360)
+        }
+
+        Settings {
+            PreferencesView()
         }
     }
 }

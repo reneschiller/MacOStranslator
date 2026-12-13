@@ -5,7 +5,7 @@ import SwiftUI
 /// the right. A "Translate" button translates immediately; the app also
 /// translates automatically ~0.5 s after the user stops typing (M2).
 struct TranslatorView: View {
-    @StateObject private var viewModel = TranslatorViewModel(service: SystemTranslationService())
+    @StateObject private var viewModel = TranslatorViewModel(service: SystemTranslationService(), preferences: .shared)
 
     var body: some View {
         VStack(spacing: 8) {

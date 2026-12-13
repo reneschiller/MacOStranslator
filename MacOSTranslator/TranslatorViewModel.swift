@@ -15,17 +15,42 @@ final class TranslatorViewModel: ObservableObject {
     @Published var translation: String = ""
     /// nil means "Detect language" (auto-detect).
     @Published var sourceLanguage: SupportedLanguage? = nil
-    @Published var targetLanguage: SupportedLanguage = .german
+    @Published var targetLanguage: SupportedLanguage
     @Published var detectedLanguage: SupportedLanguage? = nil
     @Published var isTranslating: Bool = false
     @Published var errorMessage: String? = nil
 
+    /// The persisted preferences (M3). The window starts from these values and
+    /// follows changes made in the Preferences window; the dropdowns in the
+    /// window itself are session choices and do not overwrite the stored
+    /// preference (the stored preferred target is what the shortcut flow uses).
+    let preferences: Preferences
     private let service: TranslationService
     private let debouncer: Debouncer
+    private var cancellables = Set<AnyCancellable>()
 
-    init(service: TranslationService, debouncer: Debouncer = Debouncer()) {
+    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer()) {
         self.service = service
+        self.preferences = preferences
         self.debouncer = debouncer
+        _sourceLanguage = Published(initialValue: preferences.effectiveSourceLanguage)
+        _targetLanguage = Published(initialValue: preferences.preferredTargetLanguage)
+        // Follow changes made in the Preferences window while this window is open.
+        // The sinks use the emitted (new) values, not re-reads of the properties:
+        // @Published emits before the property itself updates.
+        preferences.$preferredTargetLanguage
+            .sink { [weak self] language in
+                if self?.targetLanguage != language { self?.targetLanguage = language }
+            }
+            .store(in: &cancellables)
+        preferences.$sourceLanguageMode
+            .combineLatest(preferences.$fixedSourceLanguage)
+            .sink { [weak self] mode, fixed in
+                // Fixed mode: the fixed language. Auto-detect: "Detect language" (nil).
+                let effective: SupportedLanguage? = mode == .fixed ? fixed : nil
+                if self?.sourceLanguage != effective { self?.sourceLanguage = effective }
+            }
+            .store(in: &cancellables)
     }
 
     /// Translates the current source text immediately (Translate button).
@@ -45,7 +70,7 @@ final class TranslatorViewModel: ObservableObject {
         // The @Published targetLanguage makes the UI dropdown follow the switch.
         let resolvedSource = sourceLanguage ?? detectedLanguage
         if let resolvedSource, resolvedSource == targetLanguage {
-            targetLanguage = Self.fallbackTarget(for: resolvedSource)
+            targetLanguage = fallbackTarget(for: resolvedSource)
         }
         isTranslating = true
         errorMessage = nil
@@ -59,10 +84,10 @@ final class TranslatorViewModel: ObservableObject {
     }
 
     /// Picks a target language different from `source` when source == target:
-    /// (1) the preferred target language (German by default; configurable in M3),
+    /// (1) the preferred target language from the preferences (German by default),
     /// (2) English, (3) the first supported language that differs from source.
-    static func fallbackTarget(for source: SupportedLanguage) -> SupportedLanguage {
-        let preferred = SupportedLanguage.german
+    func fallbackTarget(for source: SupportedLanguage) -> SupportedLanguage {
+        let preferred = preferences.preferredTargetLanguage
         if preferred != source { return preferred }
         if .english != source { return .english }
         return SupportedLanguage.all.first { $0 != source }!

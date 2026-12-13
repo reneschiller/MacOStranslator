@@ -11,13 +11,58 @@ owner has accepted it.
 | --- | --- | --- |
 | M1 | Skeleton: Xcode project (SwiftUI, macOS 15), menu bar app, empty two-pane window, test target, CI build+test | **Done — pending owner acceptance** |
 | M2 | Manual translation: panes, language dropdowns, TranslationSession, auto-detect, translate button | **Done — pending owner acceptance** |
-| M3 | Preferences: target language, source mode, launch at login | Not started |
+| M3 | Preferences: target language, source mode, launch at login | **Done — pending owner acceptance** |
 | M4 | Global shortcut: double-press detection, accessibility permission flow | Not started |
 | M5 | Text capture from clipboard on trigger | Not started |
 | M6 | Polish: copy button, auto-select, swap, window position, error states | Not started |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | Not started |
 
-## Current milestone: M2 — Manual translation
+## Current milestone: M3 — Preferences
+
+- Status: done, pending owner acceptance.
+- What was built: the menu bar menu now has a "Preferences…" item that opens a
+  Settings window with three options: preferred target language (default
+  German), source language mode ("Auto-detect" or "Fixed language" with its
+  own language picker), and a "Launch at login" toggle. Every change is saved
+  immediately (UserDefaults, the store AppStorage uses) and is still there
+  after restarting the app. The translator window starts from these
+  preferences and follows changes made in Preferences while it is open. The
+  same-language fallback from M2 now uses the configured preferred target
+  instead of a hardcoded German.
+- Design note: the dropdowns inside the translator window are session-only —
+  changing them does not overwrite the stored preference, because the stored
+  "preferred target" is what the future global shortcut (M5) will translate
+  into.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  28 tests green, including new M3 tests for preference defaults, persistence
+  round-trip save/load, unknown-value fallback, and window/preferences sync.
+- Known issues:
+  - The launch-at-login toggle registers the app as a login item via Apple's
+    ServiceManagement; inside unit tests that registration is not possible and
+    is ignored (the stored toggle value still round-trips, which is tested).
+  - Changing a preference updates an already-open translator window live; the
+    window's own dropdown changes are intentionally not written back to the
+    stored preferences.
+  - Same M2 notes still apply (ad-hoc signing, Gatekeeper right-click → Open,
+    first translation may download Apple's on-device model).
+  - Not in M3 (later milestones): recordable trigger shortcut (M4/M7),
+    always-on-top (M7), history (M7), swap/copy buttons (M6).
+- Owner should check next:
+  1. Download the `m3` release, unzip, right-click the app → Open → Open.
+  2. Menu bar icon → Preferences…: switch preferred target to e.g. French,
+     source language to "Fixed language" → Spanish, and turn on
+     "Launch at login".
+  3. Quit the app and relaunch it: Preferences… should still show French /
+     Fixed Spanish / launch at login on, and the translator window should open
+     with French as the target and Spanish preselected as the source.
+  4. With the translator window open, change the target in Preferences… to
+     e.g. Italian — the open window's target dropdown should follow.
+  5. Check System Settings → General → Login Items: MacOSTranslator should be
+     listed when the toggle is on.
+  6. On GitHub, open the Actions tab and confirm the build+test workflow ran
+     green on the push.
+
+## Previous milestone: M2 — Manual translation
 
 - Status: done, pending owner acceptance.
 - What was built: the translator window now has a source-language dropdown

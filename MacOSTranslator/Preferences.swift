@@ -1,0 +1,100 @@
+import Foundation
+import Combine
+import ServiceManagement
+
+/// How the source language is chosen: detected automatically from the text,
+/// or fixed to one language.
+enum SourceLanguageMode: String, CaseIterable, Identifiable, Sendable {
+    case autoDetect = "autoDetect"
+    case fixed = "fixed"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .autoDetect: return "Auto-detect"
+        case .fixed: return "Fixed language"
+        }
+    }
+}
+
+/// The app's preferences, persisted in UserDefaults (the same store AppStorage
+/// uses). Every change is written through immediately, and a fresh instance
+/// loaded from the same store sees the saved values (round-trip).
+///
+/// M3 adds: preferred target language, source language mode, and launch at
+/// login. The translator window reads these on startup and writes back when
+/// the user changes the dropdowns, so the window and the settings stay in
+/// sync. Unit tests create instances with an isolated UserDefaults suite.
+///
+/// Main-actor isolated: preferences are only ever read and changed from the
+/// UI (translator window, preferences window) and the tests.
+@MainActor
+final class Preferences: ObservableObject {
+    /// The app-wide instance, backed by UserDefaults.standard.
+    static let shared = Preferences()
+
+    private let defaults: UserDefaults
+
+    /// UserDefaults keys. Internal so the tests can seed raw values.
+    enum Keys {
+        static let preferredTargetLanguageCode = "preferredTargetLanguageCode"
+        static let sourceLanguageMode = "sourceLanguageMode"
+        static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
+        static let launchAtLogin = "launchAtLogin"
+    }
+
+    /// Language translations go into (default: German).
+    @Published var preferredTargetLanguage: SupportedLanguage {
+        didSet { defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode) }
+    }
+
+    /// Auto-detect the source language or use a fixed one (default: auto-detect).
+    @Published var sourceLanguageMode: SourceLanguageMode {
+        didSet { defaults.set(sourceLanguageMode.rawValue, forKey: Keys.sourceLanguageMode) }
+    }
+
+    /// The source language used while `sourceLanguageMode` is `.fixed` (default: English).
+    @Published var fixedSourceLanguage: SupportedLanguage {
+        didSet { defaults.set(fixedSourceLanguage.code, forKey: Keys.fixedSourceLanguageCode) }
+    }
+
+    /// Start the app automatically at login (default: off).
+    @Published var launchAtLogin: Bool {
+        didSet {
+            defaults.set(launchAtLogin, forKey: Keys.launchAtLogin)
+            applyLaunchAtLogin()
+        }
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
+        self.preferredTargetLanguage = targetCode.flatMap { SupportedLanguage.with(code: $0) } ?? .german
+        let modeRaw = defaults.string(forKey: Keys.sourceLanguageMode)
+        self.sourceLanguageMode = modeRaw.flatMap { SourceLanguageMode(rawValue: $0) } ?? .autoDetect
+        let fixedCode = defaults.string(forKey: Keys.fixedSourceLanguageCode)
+        self.fixedSourceLanguage = fixedCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
+        self.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
+    }
+
+    /// The source language the translator should use: nil means auto-detect.
+    var effectiveSourceLanguage: SupportedLanguage? {
+        sourceLanguageMode == .fixed ? fixedSourceLanguage : nil
+    }
+
+    /// Registers or unregisters the app as a login item. Best effort: where
+    /// login-item registration is not possible (e.g. inside unit tests) the
+    /// error is swallowed; the preference value itself is still stored.
+    private func applyLaunchAtLogin() {
+        do {
+            if launchAtLogin {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            // Not surfaced to the user: the toggle still reflects the stored preference.
+        }
+    }
+}

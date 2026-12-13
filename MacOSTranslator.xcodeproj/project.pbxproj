@@ -20,6 +20,9 @@
 		B00000000000000000000055 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000051 /* TranslationService.swift */; };
 		B00000000000000000000056 /* Debouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000052 /* Debouncer.swift */; };
 		B00000000000000000000057 /* TranslatorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000053 /* TranslatorViewModel.swift */; };
+		B00000000000000000000060 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000060 /* Preferences.swift */; };
+		B00000000000000000000061 /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000060 /* Preferences.swift */; };
+		B00000000000000000000062 /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000061 /* PreferencesView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,6 +46,8 @@
 		A00000000000000000000051 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
 		A00000000000000000000052 /* Debouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Debouncer.swift; sourceTree = "<group>"; };
 		A00000000000000000000053 /* TranslatorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslatorViewModel.swift; sourceTree = "<group>"; };
+		A00000000000000000000060 /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		A00000000000000000000061 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +87,8 @@
 				A00000000000000000000051 /* TranslationService.swift */,
 				A00000000000000000000052 /* Debouncer.swift */,
 				A00000000000000000000053 /* TranslatorViewModel.swift */,
+				A00000000000000000000060 /* Preferences.swift */,
+				A00000000000000000000061 /* PreferencesView.swift */,
 			);
 			path = MacOSTranslator;
 			sourceTree = "<group>";
@@ -199,6 +206,8 @@
 				B00000000000000000000051 /* TranslationService.swift in Sources */,
 				B00000000000000000000052 /* Debouncer.swift in Sources */,
 				B00000000000000000000053 /* TranslatorViewModel.swift in Sources */,
+				B00000000000000000000060 /* Preferences.swift in Sources */,
+				B00000000000000000000062 /* PreferencesView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -212,6 +221,7 @@
 				B00000000000000000000055 /* TranslationService.swift in Sources */,
 				B00000000000000000000056 /* Debouncer.swift in Sources */,
 				B00000000000000000000057 /* TranslatorViewModel.swift in Sources */,
+				B00000000000000000000061 /* Preferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
