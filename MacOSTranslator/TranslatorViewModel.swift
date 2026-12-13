@@ -19,6 +19,17 @@ final class TranslatorViewModel: ObservableObject {
     @Published var detectedLanguage: SupportedLanguage? = nil
     @Published var isTranslating: Bool = false
     @Published var errorMessage: String? = nil
+    /// M6: the mapped user-facing error state (unsupported language, missing
+    /// model, …); `errorMessage` carries its plain-language text.
+    @Published var errorState: UserFacingError? = nil
+    /// M6: incremented after a shortcut-triggered translation so the window can
+    /// select the result text (preselected for copying / pasting).
+    @Published var selectResultSignal: Int = 0
+    /// M6: true briefly after the Copy button put the result on the clipboard.
+    @Published var copyConfirmation: Bool = false
+    /// M6: whether the Accessibility permission for the global shortcut is
+    /// granted; re-checked periodically so the hint appears/disappears live.
+    @Published var accessibilityGranted: Bool = true
 
     /// The persisted preferences (M3). The window starts from these values and
     /// follows changes made in the Preferences window; the dropdowns in the
@@ -29,13 +40,21 @@ final class TranslatorViewModel: ObservableObject {
     private let debouncer: Debouncer
     /// Receives text captured by the global shortcut (M5).
     private let triggeredText: TriggeredTextStore
+    /// M6: writes the translation to the clipboard (Copy button).
+    private let clipboard: ClipboardWriting
+    /// M6: checks the Accessibility permission (injected so tests can stub it).
+    private let isAccessibilityGranted: @Sendable () -> Bool
+    private var permissionTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
-    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer(), triggeredText: TriggeredTextStore = .shared) {
+    init(service: TranslationService, preferences: Preferences = .shared, debouncer: Debouncer = Debouncer(), triggeredText: TriggeredTextStore = .shared, clipboard: ClipboardWriting = SystemClipboardWriter(), isAccessibilityGranted: @Sendable @escaping () -> Bool = { true }) {
         self.service = service
         self.preferences = preferences
         self.debouncer = debouncer
         self.triggeredText = triggeredText
+        self.clipboard = clipboard
+        self.isAccessibilityGranted = isAccessibilityGranted
+        self.accessibilityGranted = isAccessibilityGranted()
         _sourceLanguage = Published(initialValue: preferences.effectiveSourceLanguage)
         _targetLanguage = Published(initialValue: preferences.preferredTargetLanguage)
         // Follow changes made in the Preferences window while this window is open.
@@ -67,6 +86,16 @@ final class TranslatorViewModel: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+        // Keep the permission hint in the window up to date (same cadence as the
+        // menu-bar permission poll in the AppDelegate). Created last so the
+        // closure can safely capture self after all properties are initialized.
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                if let granted = self?.isAccessibilityGranted() {
+                    self?.accessibilityGranted = granted
+                }
+            }
+        }
     }
 
     /// Fills the source box with text captured by the global shortcut and
@@ -80,6 +109,47 @@ final class TranslatorViewModel: ObservableObject {
         sourceText = text
         debouncer.cancel() // the immediate translation below replaces the debounced one
         await translateNow()
+        // M6: preselect the result so it can be copied/pasted immediately.
+        if !translation.isEmpty {
+            selectResultSignal += 1
+        }
+    }
+
+    /// M6: number of characters in the source box, shown in its footer.
+    var characterCount: Int { sourceText.count }
+
+    /// M6: true when the Accessibility permission is missing — the window shows
+    /// a hint banner (manual translation still works).
+    var showsPermissionHint: Bool { !accessibilityGranted }
+
+    /// M6: Copy button — puts the current translation on the clipboard.
+    func copyTranslation() {
+        guard !translation.isEmpty else { return }
+        clipboard.setText(translation)
+        copyConfirmation = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await MainActor.run { self?.copyConfirmation = false }
+        }
+    }
+
+    /// M6: swap button — exchanges source and target language. The current
+    /// translation becomes the new source text and is translated right away
+    /// (DeepL-style). When the source is set to auto-detect, the detected
+    /// language is used; if nothing was detected yet, a language different
+    /// from the new source is picked.
+    func swapLanguages() async {
+        let previousTarget = targetLanguage
+        let newTarget = sourceLanguage ?? detectedLanguage ?? fallbackTarget(for: previousTarget)
+        sourceLanguage = previousTarget
+        targetLanguage = newTarget
+        guard !translation.isEmpty else { return }
+        sourceText = translation
+        translation = ""
+        errorMessage = nil
+        errorState = nil
+        debouncer.cancel() // the immediate translation below replaces the debounced one
+        await translateNow()
     }
 
     /// Translates the current source text immediately (Translate button).
@@ -89,6 +159,7 @@ final class TranslatorViewModel: ObservableObject {
             translation = ""
             detectedLanguage = nil
             errorMessage = nil
+            errorState = nil
             return
         }
         if sourceLanguage == nil {
@@ -103,12 +174,17 @@ final class TranslatorViewModel: ObservableObject {
         }
         isTranslating = true
         errorMessage = nil
+        errorState = nil
+        copyConfirmation = false
         defer { isTranslating = false }
         do {
             translation = try await service.translate(text: sourceText, from: sourceLanguage, to: targetLanguage)
         } catch {
             translation = ""
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            // M6: map the low-level error to a user-facing state (unsupported
+            // language, missing model, …) and show its plain-language text.
+            errorState = ErrorStateMapper.map(error)
+            errorMessage = errorState?.message
         }
     }
 

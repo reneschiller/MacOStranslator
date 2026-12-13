@@ -14,10 +14,94 @@ owner has accepted it.
 | M3 | Preferences: target language, source mode, launch at login | **Done — pending owner acceptance** |
 | M4 | Global shortcut: double-press detection, accessibility permission flow | **Done — pending owner acceptance** |
 | M5 | Text capture from clipboard on trigger | **Done — pending owner acceptance** |
-| M6 | Polish: copy button, auto-select, swap, window position, error states | Not started |
+| M6 | Polish: copy button, auto-select, swap, window position, error states | **Done — pending owner acceptance** |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | Not started |
 
-## Current milestone: M5 — Text capture on trigger
+## Current milestone: M6 — Polish
+
+- Status: done, pending owner acceptance.
+- What was built (all the M6 polish items from SPEC.md section 9):
+  - **Copy button** in the right pane's footer: one click puts the translation on
+    the clipboard (the button briefly shows "Copied"). It is disabled while the
+    result is empty. The clipboard write sits behind a small protocol, so the
+    unit tests use a mock and never touch the real clipboard.
+  - **Auto-selected result after a shortcut trigger:** when the global shortcut
+    fills the window and translates, the result text is automatically selected
+    (and focused), so pressing Cmd+C copies it right away — ready to paste
+    elsewhere with Cmd+V. Manual typing/translating does not steal the
+    selection while you work.
+  - **Swap button (⇄)** between the two language dropdowns: exchanges source and
+    target language DeepL-style — the old target becomes the source, the old
+    source (or the detected language, or a sensible different language when
+    the source is set to auto-detect) becomes the new target, and the current
+    translation is moved into the source box and translated immediately into
+    the new target.
+  - **Window position memory:** the translator window remembers where you last
+    placed it (and its size) and reopens there next time. A saved position that
+    is no longer on any connected screen is ignored, so the window can never
+    get lost off-screen.
+  - **Character count** in the source pane's footer, next to the detected
+    language (e.g. "Detected: English · 11 characters").
+  - **Error states:** translation failures are mapped to clear, plain-language
+    messages shown in red in the right pane — "language not supported on this
+    device", "on-device model not downloaded yet" (with a note that the first
+    translation in a new pair may offer the ~50–100 MB download), and generic
+    failure text. Separately, when the **Accessibility permission is missing**,
+    the window shows an orange hint banner explaining that the global shortcut
+    needs it (manual translation still works); the hint appears and disappears
+    live as the permission is granted or revoked.
+- How it works internally (for the record): a new `ErrorState.swift` maps
+  low-level errors to the user-facing states (`unsupportedLanguage`,
+  `missingModel`, `missingPermission`, generic) — pure Foundation, fully unit
+  tested. `WindowFrameStore.swift` persists the window frame in UserDefaults.
+  The result pane is now a read-only, selectable `NSTextView` wrapper so the
+  result can be selected programmatically after a trigger. The view model
+  gained `copyTranslation()`, `swapLanguages()`, `characterCount`, a
+  `selectResultSignal`, and a periodically re-checked `accessibilityGranted`
+  flag (same 1.5 s cadence as the menu-bar permission poll). Clipboard writing
+  is behind a `ClipboardWriting` protocol next to the existing M5 reader.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  94 tests green, including 17 new M6 tests: error-state mapping (unsupported
+  language, missing model, missing permission, generic errors), the view model
+  surfacing the mapped state and clearing it on the next success, the
+  permission hint appearing/disappearing with the stubbed permission check,
+  Copy writing the result to the (mock) clipboard and ignoring empty results,
+  swap exchanging languages and retranslating the result (auto-detect, fixed
+  source, and nothing-detected cases), the character count, the auto-select
+  signal firing exactly on a successful shortcut-triggered translation (and
+  not on failure), and the window-frame store round-trip, persistence across
+  instances, and rejection of invalid/corrupt data.
+- Known issues:
+  - Real window positioning, text selection, and the real clipboard are not
+    covered by automated tests (accepted per SPEC.md section 10) — check them
+    by hand with the release build (`m6` asset).
+  - Ad-hoc signing: right-click the app → Open → Open once per new build.
+  - Same M2–M5 notes still apply (on-device model download on first
+    translation, launch-at-login registration ignored inside unit tests,
+    Accessibility permission may need re-granting after replacing the app).
+- Owner should check next (using the `m6` release asset):
+  1. Download the `m6` release, unzip, right-click the app → Open → Open.
+  2. Open the translator, type "Hello world" → the German translation appears;
+     the left footer shows "Detected: English · 11 characters".
+  3. Click **Copy** in the right footer → the button shows "Copied" and
+     Cmd+V in any other app pastes the translation.
+  4. Click the **⇄ swap button** between the dropdowns → the languages
+     exchange, the translation moves into the left box, and it is translated
+     back into the other language immediately.
+  5. Move/resize the translator window, quit the app, relaunch → the window
+     reopens at the same place and size.
+  6. Select text in another app and press Cmd+C twice → the window appears
+     with the translation **already selected** (press Cmd+C once to copy it).
+  7. Remove the app from System Settings › Privacy & Security › Accessibility
+     → an orange hint banner appears at the top of the translator window;
+     manual translation still works. Re-grant → the banner disappears.
+  8. Trigger a translation into a language pair whose model is not downloaded
+     → the right pane shows the plain-language "model not downloaded yet"
+     message instead of a raw error.
+  9. On GitHub, open the Actions tab and confirm the build+test workflow ran
+     green on the push.
+
+## Previous milestone: M5 — Text capture on trigger
 
 - Status: done, pending owner acceptance.
 - What was built: the trigger now actually captures text. When you press the

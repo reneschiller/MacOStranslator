@@ -45,6 +45,16 @@ final class MockClipboard: ClipboardCapturing, @unchecked Sendable {
     }
 }
 
+/// Stand-in for the real clipboard writer (M6, Copy button): records every
+/// text that would have been copied.
+final class MockClipboardWriter: ClipboardWriting, @unchecked Sendable {
+    private(set) var copied: [String] = []
+
+    func setText(_ text: String) {
+        copied.append(text)
+    }
+}
+
 /// Creates a Preferences instance backed by a throwaway UserDefaults suite,
 /// so tests never read from or write to the real standard defaults.
 @MainActor
@@ -1052,6 +1062,197 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(viewModel.translation, "Hallo Welt")
         XCTAssertEqual(mock.calls.count, 1)
         XCTAssertNil(store.pendingText.value, "The captured text must be consumed after applying")
+    }
+
+    // MARK: - M6: error-state mapping (unsupported language, missing model, missing permission)
+
+    func testErrorStateMappingUnsupportedLanguage() {
+        XCTAssertEqual(ErrorStateMapper.map(TranslationError.unsupportedLanguagePair), .unsupportedLanguage)
+        XCTAssertFalse(UserFacingError.unsupportedLanguage.message.isEmpty)
+    }
+
+    func testErrorStateMappingMissingModel() {
+        XCTAssertEqual(ErrorStateMapper.map(TranslationError.modelUnavailable), .missingModel)
+        XCTAssertTrue(UserFacingError.missingModel.message.contains("model"),
+                      "The missing-model message must mention the language model")
+    }
+
+    func testErrorStateMappingMissingPermission() {
+        let state = ErrorStateMapper.missingPermission()
+        XCTAssertEqual(state, .missingPermission)
+        XCTAssertTrue(state.message.contains("Accessibility"),
+                      "The missing-permission message must point at the Accessibility permission")
+    }
+
+    func testErrorStateMappingGenericErrors() {
+        XCTAssertEqual(ErrorStateMapper.map(TranslationError.translationFailed), .generic("Translation failed. Please try again."))
+        XCTAssertEqual(ErrorStateMapper.map(TranslationError.emptyText), .generic("Please enter some text to translate."))
+        let nsError = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Something broke"])
+        XCTAssertEqual(ErrorStateMapper.map(nsError), .generic("Something broke"))
+    }
+
+    @MainActor
+    func testViewModelSurfacesMappedErrorState() async {
+        let mock = MockTranslationService()
+        mock.error = TranslationError.modelUnavailable
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceText = "Hello"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.errorState, .missingModel, "The view model must expose the mapped error state")
+        XCTAssertEqual(viewModel.errorMessage, UserFacingError.missingModel.message)
+        // A later successful translation clears the error state.
+        mock.error = nil
+        mock.result = "Hallo"
+        await viewModel.translateNow()
+        XCTAssertNil(viewModel.errorState)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testMissingPermissionShowsHint() {
+        let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: makeTestPreferences(),
+                                            isAccessibilityGranted: { false })
+        XCTAssertTrue(viewModel.showsPermissionHint, "Without Accessibility access the window must show the hint")
+        let granted = TranslatorViewModel(service: MockTranslationService(), preferences: makeTestPreferences(),
+                                          isAccessibilityGranted: { true })
+        XCTAssertFalse(granted.showsPermissionHint)
+    }
+
+    // MARK: - M6: Copy button
+
+    @MainActor
+    func testCopyTranslationWritesResultToClipboard() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        let writer = MockClipboardWriter()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), clipboard: writer)
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        viewModel.copyTranslation()
+        XCTAssertEqual(writer.copied, ["Hallo Welt"], "The Copy button must put the translation on the clipboard")
+        XCTAssertTrue(viewModel.copyConfirmation, "The button must confirm the copy")
+    }
+
+    @MainActor
+    func testCopyTranslationWithEmptyResultWritesNothing() {
+        let writer = MockClipboardWriter()
+        let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: makeTestPreferences(), clipboard: writer)
+        viewModel.copyTranslation()
+        XCTAssertTrue(writer.copied.isEmpty, "Copying an empty result must not touch the clipboard")
+    }
+
+    // MARK: - M6: swap button
+
+    @MainActor
+    func testSwapExchangesLanguagesAndRetranslatesResult() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hello world" // auto-detect source
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.translation, "Hallo Welt")
+        await viewModel.swapLanguages()
+        XCTAssertEqual(viewModel.sourceLanguage, .german, "The old target becomes the source")
+        XCTAssertEqual(viewModel.targetLanguage, .english, "The detected source becomes the new target")
+        XCTAssertEqual(viewModel.sourceText, "Hallo Welt", "The result moves into the source box")
+        XCTAssertEqual(mock.calls.count, 2, "The swapped text is translated immediately")
+        XCTAssertEqual(mock.calls[1].source, .german)
+        XCTAssertEqual(mock.calls[1].target, .english)
+    }
+
+    @MainActor
+    func testSwapWithFixedSourceUsesItAsNewTarget() async {
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceLanguage = SupportedLanguage(code: "fr", name: "French")
+        viewModel.targetLanguage = .german
+        await viewModel.swapLanguages()
+        XCTAssertEqual(viewModel.sourceLanguage, .german)
+        XCTAssertEqual(viewModel.targetLanguage, SupportedLanguage(code: "fr", name: "French"))
+        XCTAssertEqual(mock.calls.count, 0, "Without a result there is nothing to retranslate")
+    }
+
+    @MainActor
+    func testSwapWithoutDetectedLanguagePicksADifferentTarget() async {
+        let mock = MockTranslationService()
+        mock.detected = nil // nothing detected yet
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german
+        await viewModel.swapLanguages()
+        XCTAssertEqual(viewModel.sourceLanguage, .german)
+        XCTAssertNotEqual(viewModel.targetLanguage, .german,
+                          "The new target must differ from the new source")
+    }
+
+    // MARK: - M6: character count
+
+    @MainActor
+    func testCharacterCountFollowsSourceText() {
+        let viewModel = TranslatorViewModel(service: MockTranslationService(), preferences: makeTestPreferences())
+        XCTAssertEqual(viewModel.characterCount, 0)
+        viewModel.sourceText = "Hello"
+        XCTAssertEqual(viewModel.characterCount, 5)
+        viewModel.sourceText = "Hallo Welt"
+        XCTAssertEqual(viewModel.characterCount, 10)
+    }
+
+    // MARK: - M6: auto-select result after a shortcut-triggered translation
+
+    @MainActor
+    func testTriggeredTranslationRequestsResultSelection() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        let before = viewModel.selectResultSignal
+        await viewModel.applyTriggeredText("Hello world")
+        XCTAssertEqual(viewModel.selectResultSignal, before + 1,
+                       "A successful shortcut-triggered translation must preselect the result")
+    }
+
+    @MainActor
+    func testFailedTriggeredTranslationDoesNotRequestSelection() async {
+        let mock = MockTranslationService()
+        mock.error = TranslationError.translationFailed
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        let before = viewModel.selectResultSignal
+        await viewModel.applyTriggeredText("Hello world")
+        XCTAssertEqual(viewModel.selectResultSignal, before,
+                       "A failed translation must not trigger result selection")
+        XCTAssertEqual(viewModel.errorState, .generic("Translation failed. Please try again."))
+    }
+
+    // MARK: - M6: window position memory
+
+    func testWindowFrameStoreRoundTrip() {
+        let store = WindowFrameStore(defaults: UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!)
+        XCTAssertNil(store.load(), "Nothing saved yet -> nil")
+        let frame = CGRect(x: 120.5, y: 80.25, width: 700, height: 360)
+        store.save(frame)
+        XCTAssertEqual(store.load(), frame)
+    }
+
+    func testWindowFrameStorePersistsAcrossInstances() {
+        let suite = UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!
+        WindowFrameStore(defaults: suite).save(CGRect(x: 1, y: 2, width: 700, height: 360))
+        let reloaded = WindowFrameStore(defaults: suite)
+        XCTAssertEqual(reloaded.load(), CGRect(x: 1, y: 2, width: 700, height: 360),
+                       "The saved frame must survive an app relaunch (fresh store over the same defaults)")
+    }
+
+    func testWindowFrameStoreRejectsInvalidFramesAndData() {
+        let defaults = UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!
+        let store = WindowFrameStore(defaults: defaults)
+        store.save(CGRect(x: 0, y: 0, width: 0, height: 360)) // zero width
+        store.save(CGRect(x: Double.nan, y: 0, width: 700, height: 360)) // NaN origin
+        XCTAssertNil(store.load(), "Invalid frames must not be stored")
+        defaults.set(Data("not json".utf8), forKey: "translatorWindowFrame")
+        XCTAssertNil(store.load(), "Corrupt stored data must load as nil, not crash")
+        store.save(CGRect(x: 10, y: 20, width: 700, height: 360))
+        store.clear()
+        XCTAssertNil(store.load(), "clear() must forget the saved frame")
     }
 
 }

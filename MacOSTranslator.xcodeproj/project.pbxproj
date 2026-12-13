@@ -33,6 +33,10 @@
 		B00000000000000000000082 /* GlobalShortcutMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000072 /* GlobalShortcutMonitor.swift */; };
 		B00000000000000000000090 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000090 /* ClipboardCapture.swift */; };
 		B00000000000000000000091 /* ClipboardCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000090 /* ClipboardCapture.swift */; };
+		B00000000000000000000A0 /* ErrorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A0 /* ErrorState.swift */; };
+		B00000000000000000000A1 /* ErrorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A0 /* ErrorState.swift */; };
+		B00000000000000000000A2 /* WindowFrameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A1 /* WindowFrameStore.swift */; };
+		B00000000000000000000A3 /* WindowFrameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000A1 /* WindowFrameStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -63,6 +67,8 @@
 		A00000000000000000000072 /* GlobalShortcutMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutMonitor.swift; sourceTree = "<group>"; };
 		A00000000000000000000080 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
 		A00000000000000000000090 /* ClipboardCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardCapture.swift; sourceTree = "<group>"; };
+		A00000000000000000000A0 /* ErrorState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorState.swift; sourceTree = "<group>"; };
+		A00000000000000000000A1 /* WindowFrameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFrameStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -109,6 +115,8 @@
 				A00000000000000000000072 /* GlobalShortcutMonitor.swift */,
 				A00000000000000000000080 /* ShortcutRecorder.swift */,
 				A00000000000000000000090 /* ClipboardCapture.swift */,
+				A00000000000000000000A0 /* ErrorState.swift */,
+				A00000000000000000000A1 /* WindowFrameStore.swift */,
 			);
 			path = MacOSTranslator;
 			sourceTree = "<group>";
@@ -233,6 +241,8 @@
 				B00000000000000000000072 /* GlobalShortcutMonitor.swift in Sources */,
 				B00000000000000000000080 /* ShortcutRecorder.swift in Sources */,
 				B00000000000000000000090 /* ClipboardCapture.swift in Sources */,
+				B00000000000000000000A0 /* ErrorState.swift in Sources */,
+				B00000000000000000000A2 /* WindowFrameStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -252,6 +262,8 @@
 				B00000000000000000000081 /* ShortcutRecorder.swift in Sources */,
 				B00000000000000000000082 /* GlobalShortcutMonitor.swift in Sources */,
 				B00000000000000000000091 /* ClipboardCapture.swift in Sources */,
+				B00000000000000000000A1 /* ErrorState.swift in Sources */,
+				B00000000000000000000A3 /* WindowFrameStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

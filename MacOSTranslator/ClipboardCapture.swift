@@ -26,6 +26,27 @@ final class SystemClipboardCapture: ClipboardCapturing, @unchecked Sendable {
     func currentText() -> String? { pasteboard.string(forType: .string) }
 }
 
+/// Writing to the clipboard (M6: the Copy button). The real implementation uses
+/// `NSPasteboard.general`; the unit tests use a mock.
+protocol ClipboardWriting: Sendable {
+    /// Replaces the clipboard's text content.
+    func setText(_ text: String)
+}
+
+/// Real implementation over the general pasteboard.
+final class SystemClipboardWriter: ClipboardWriting, @unchecked Sendable {
+    private let pasteboard: NSPasteboard
+
+    init(pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
+    }
+
+    func setText(_ text: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+}
+
 /// Detects whether the clipboard changed since a baseline change count (M5).
 ///
 /// The user's own first press of the trigger chord performs the copy (or cut),
