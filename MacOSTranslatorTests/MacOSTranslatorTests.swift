@@ -161,6 +161,35 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
+    func testEnglishSourceWithEnglishTargetSwitchesToGerman() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.targetLanguage = .english // e.g. left at English by a previous fallback
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.targetLanguage, .german,
+                       "English source + English target must fall back to the preferred default (German)")
+        XCTAssertEqual(mock.calls[0].target, .german)
+        XCTAssertEqual(viewModel.translation, "Hallo Welt")
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testFallbackPrefersGermanForOtherSources() async {
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock)
+        viewModel.sourceLanguage = SupportedLanguage(code: "fr", name: "French")
+        viewModel.targetLanguage = SupportedLanguage(code: "fr", name: "French")
+        viewModel.sourceText = "Bonjour"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.targetLanguage, .german,
+                       "For a non-German, non-English source the preferred default (German) is used")
+        XCTAssertEqual(mock.calls[0].target, .german)
+    }
+
+    @MainActor
     func testDifferentLanguagesKeepTargetUnchanged() async {
         let mock = MockTranslationService()
         mock.detected = .english

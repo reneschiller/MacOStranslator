@@ -40,12 +40,12 @@ final class TranslatorViewModel: ObservableObject {
         if sourceLanguage == nil {
             detectedLanguage = service.detectLanguage(for: sourceText)
         }
-        // Same-language edge case: translating German into German (or whatever
-        // source == target) fails in the engine, so fall back to English as the
-        // target. The @Published targetLanguage makes the UI dropdown follow.
+        // Same-language edge case: translating a language into itself fails in
+        // the engine, so pick a fallback target that differs from the source.
+        // The @Published targetLanguage makes the UI dropdown follow the switch.
         let resolvedSource = sourceLanguage ?? detectedLanguage
         if let resolvedSource, resolvedSource == targetLanguage {
-            targetLanguage = .english
+            targetLanguage = Self.fallbackTarget(for: resolvedSource)
         }
         isTranslating = true
         errorMessage = nil
@@ -56,6 +56,16 @@ final class TranslatorViewModel: ObservableObject {
             translation = ""
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+
+    /// Picks a target language different from `source` when source == target:
+    /// (1) the preferred target language (German by default; configurable in M3),
+    /// (2) English, (3) the first supported language that differs from source.
+    static func fallbackTarget(for source: SupportedLanguage) -> SupportedLanguage {
+        let preferred = SupportedLanguage.german
+        if preferred != source { return preferred }
+        if .english != source { return .english }
+        return SupportedLanguage.all.first { $0 != source }!
     }
 
     /// Translates automatically once the user has stopped typing for a moment.

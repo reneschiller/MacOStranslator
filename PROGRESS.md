@@ -47,9 +47,13 @@ owner has accepted it.
     is handled by the system (error-state polish for this is M6).
   - Fixed edge case (owner acceptance test): when the source language (detected
     or manually selected) equals the target language, the app no longer shows
-    a generic error — it automatically switches the target dropdown to
-    English and translates into English. Works for the Translate button,
-    manual language selection, auto-detect, and the debounced auto-translate.
+    a generic error — it automatically switches the target dropdown to a
+    different language and translates into it. Fallback order: the preferred
+    target (German by default) if it differs from the source, else English if
+    it differs, else the first supported language that differs. So German
+    text with target German → English; English text with target English →
+    German. Works for the Translate button, manual language selection,
+    auto-detect, and the debounced auto-translate.
   - Not in M2 (later milestones): swap button, copy button, auto-select of
     the result, character count, preferences, the global shortcut. A
     configurable fallback language belongs to M3.
@@ -65,5 +69,8 @@ owner has accepted it.
   5. Re-test the fixed edge case: type German text (e.g. "Hallo Welt") with
      the target dropdown set to German → the target should switch to English
      by itself and the English translation should appear (no error).
+  6. Then type English text (e.g. "Hello world") while the target is still
+     English → the target should switch to German and the German translation
+     should appear (no error).
   5. On GitHub, open the Actions tab and confirm the build+test workflow
      ran green on the push.
