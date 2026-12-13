@@ -13,6 +13,13 @@ struct MacOSTranslatorApp: App {
         MenuBarExtra("MacOSTranslator", systemImage: "arrow.left.arrow.right.circle") {
             Button("Open Translator") {
                 openWindow(id: "translator")
+                // A menu bar app is not the active app, so the freshly opened
+                // window can end up behind other apps' windows. Activate the
+                // app and bring the translator window to the front explicitly.
+                NSApp.activate(ignoringOtherApps: true)
+                if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "translator" }) {
+                    window.makeKeyAndOrderFront(nil)
+                }
             }
             Divider()
             Button("Quit MacOSTranslator") {

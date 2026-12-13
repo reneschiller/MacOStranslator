@@ -27,17 +27,21 @@ owner has accepted it.
   that builds and tests on every push.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both
   pass locally; the built app launches and stays menu-bar-only.
+- Fixed after owner feedback: clicking "Open Translator" used to open the
+  window behind other windows; it now activates the app and brings the
+  translator window to the front (fixed in the `m1` release zip).
 - Known issues:
   - The two panes are intentionally empty placeholders; there is no
     translation yet (that is M2).
-    The menu bar menu has only "Open Translator" and "Quit"; Preferences and
+  - The menu bar menu has only "Open Translator" and "Quit"; Preferences and
     Launch at Login come in M3+.
   - The app is ad-hoc signed; on first launch macOS Gatekeeper may require
     right-click → Open → Open once per new build.
 - Owner should check next:
-  1. Download the `m1` release, unzip, right-click the app → Open → Open.
+  1. Download the updated `m1` release, unzip, right-click the app → Open → Open.
   2. Confirm no Dock icon appears; an icon appears next to the clock.
-  3. Click the menu bar icon → "Open Translator" → a window with two empty
-     panes side by side appears; close it via the window's close button.
+  3. Open another app's window first, then click the menu bar icon →
+     "Open Translator" → the two-pane window must come to the FRONT and be
+     the active window (re-test of the fixed bug).
   4. On GitHub, open the Actions tab and confirm the build+test workflow
      ran green on the push.
