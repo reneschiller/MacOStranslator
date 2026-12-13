@@ -1584,4 +1584,62 @@ final class MacOSTranslatorTests: XCTestCase {
                        "The window must start with the stored history, newest first")
     }
 
+    // MARK: - M7 owner request: Clear button
+
+    @MainActor
+    func testClearSourceEmptiesSourceTranslationAndError() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertFalse(viewModel.translation.isEmpty)
+        let callsBefore = mock.calls.count
+
+        viewModel.clearSource()
+        XCTAssertEqual(viewModel.sourceText, "", "Clear must empty the source box")
+        XCTAssertEqual(viewModel.translation, "", "Clear must clear the translation too")
+        XCTAssertNil(viewModel.detectedLanguage)
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertNil(viewModel.errorState)
+        XCTAssertEqual(mock.calls.count, callsBefore, "Clearing must not call the translation service")
+    }
+
+    @MainActor
+    func testClearSourceClearsAnErrorState() async {
+        let mock = MockTranslationService()
+        mock.error = TranslationError.translationFailed
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceText = "Hello"
+        await viewModel.translateNow()
+        XCTAssertNotNil(viewModel.errorMessage)
+        viewModel.clearSource()
+        XCTAssertNil(viewModel.errorMessage, "Clear must also dismiss a shown error")
+        XCTAssertNil(viewModel.errorState)
+    }
+
+    @MainActor
+    func testClearSourceOnEmptySourceIsSafeAndDoesNotTranslate() async {
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.clearSource()
+        XCTAssertEqual(viewModel.sourceText, "")
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertEqual(mock.calls.count, 0, "Clearing an already-empty source must not translate")
+    }
+
+    @MainActor
+    func testClearSourceCancelsAPendingAutoTranslate() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        // Long debounce: the auto-translate is still pending when Clear is pressed.
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(),
+                                            debouncer: Debouncer(delay: 0.3))
+        viewModel.sourceText = "Hello world" // schedules a debounced translation
+        viewModel.clearSource()
+        try? await Task.sleep(nanoseconds: 500_000_000) // longer than the debounce
+        XCTAssertEqual(mock.calls.count, 0, "A pending auto-translate must be cancelled by Clear")
+    }
+
 }

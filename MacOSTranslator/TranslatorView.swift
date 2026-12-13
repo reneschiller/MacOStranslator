@@ -3,9 +3,9 @@ import AppKit
 
 /// The translator window: source and target language dropdowns on top with a
 /// swap button between them, two equal panes below — editable source text on
-/// the left (footer: detected language + character count + History/Translate
-/// buttons), the translation on the right (footer: Copy at the bottom-left).
-/// M6 polish: the swap
+/// the left (footer: detected language + character count + Clear/Translate
+/// buttons), the translation on the right (footer: Copy + History at the
+/// bottom-left). M6 polish: the swap
 /// button, Copy button, auto-selected result after a shortcut-triggered
 /// translation, remembered window position, character count, and clear error
 /// states (unsupported language, missing model, missing permission hint).
@@ -127,13 +127,13 @@ struct TranslatorView: View {
                             ProgressView()
                                 .scaleEffect(0.7)
                         }
-                        // M7: opens the history of the last 20 translations.
-                        Button {
-                            viewModel.showsHistory = true
-                        } label: {
-                            Label("History", systemImage: "clock.arrow.counterclockwise")
+                        // M7 owner request: Clear empties the source box (and
+                        // with it the translation); sits left of Translate.
+                        Button("Clear") {
+                            viewModel.clearSource()
                         }
-                        .help("Show recent translations")
+                        .disabled(viewModel.sourceText.isEmpty)
+                        .help("Clear the source text")
                         Button("Translate") {
                             Task { await viewModel.translateNow() }
                         }
@@ -169,13 +169,21 @@ struct TranslatorView: View {
                     HStack {
                         // M7 owner refinement: Copy sits at the bottom-LEFT of
                         // the translation pane (right of the divider), per the
-                        // spec's UI layout (SPEC.md section 4) — not in the
-                        // bottom action bar with History/Translate.
+                        // spec's UI layout (SPEC.md section 4); History goes
+                        // right beside it.
                         Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
                             viewModel.copyTranslation()
                         }
                         .disabled(viewModel.translation.isEmpty)
                         .help("Copy the translation to the clipboard")
+                        // M7 owner request: History opens from the right pane's
+                        // footer, next to Copy.
+                        Button {
+                            viewModel.showsHistory = true
+                        } label: {
+                            Label("History", systemImage: "clock.arrow.counterclockwise")
+                        }
+                        .help("Show recent translations")
                         Spacer()
                     }
                 }

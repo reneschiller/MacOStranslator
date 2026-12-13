@@ -66,7 +66,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "arrow.left.arrow.right.circle", accessibilityDescription: "MacOSTranslator")
+        // M7 owner request: the menu bar item shows the app icon (AppIcon.png),
+        // scaled down to menu bar size; fall back to an SF symbol if missing.
+        if let icon = NSImage(named: NSImage.Name("AppIcon")) {
+            icon.size = NSSize(width: 18, height: 18)
+            item.button?.image = icon
+        } else {
+            item.button?.image = NSImage(systemSymbolName: "arrow.left.arrow.right.circle", accessibilityDescription: "MacOSTranslator")
+        }
         let menu = NSMenu()
         menu.delegate = self
         accessibilityMenuItem = menuItem("Accessibility Access Needed — Enable…", action: #selector(openAccessibilitySettings))

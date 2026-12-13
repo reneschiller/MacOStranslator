@@ -134,6 +134,19 @@ final class TranslatorViewModel: ObservableObject {
     /// a hint banner (manual translation still works).
     var showsPermissionHint: Bool { !accessibilityGranted }
 
+    /// M7 owner request: Clear button — empties the source box and clears the
+    /// translation, detected language, and any error with it. Empty text never
+    /// reaches the translation service.
+    func clearSource() {
+        debouncer.cancel() // drop any pending auto-translate
+        sourceText = ""
+        translation = ""
+        detectedLanguage = nil
+        errorMessage = nil
+        errorState = nil
+        copyConfirmation = false
+    }
+
     /// M6: Copy button — puts the current translation on the clipboard.
     func copyTranslation() {
         guard !translation.isEmpty else { return }
