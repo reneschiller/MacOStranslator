@@ -49,6 +49,10 @@ final class Preferences: ObservableObject {
     @Published var preferredTargetLanguage: SupportedLanguage {
         didSet {
             defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode)
+            // The fallback language must never equal the target language.
+            if fallbackLanguage == preferredTargetLanguage {
+                fallbackLanguage = Self.languageDifferent(from: preferredTargetLanguage, preferring: .english)
+            }
             // The fixed source language must never equal the target language.
             if sourceLanguageMode == .fixed && fixedSourceLanguage == preferredTargetLanguage {
                 fixedSourceLanguage = Self.languageDifferent(from: preferredTargetLanguage, preferring: fallbackLanguage)

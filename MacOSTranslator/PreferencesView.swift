@@ -14,12 +14,14 @@ struct PreferencesView: View {
                         Text(language.name).tag(language)
                     }
                 }
+                // The fallback must differ from the target, so the current
+                // target is not offered here.
                 Picker("Fallback language", selection: $preferences.fallbackLanguage) {
-                    ForEach(SupportedLanguage.all) { language in
+                    ForEach(SupportedLanguage.all.filter { $0 != preferences.preferredTargetLanguage }) { language in
                         Text(language.name).tag(language)
                     }
                 }
-                .help("Used when the source and target language would be the same.")
+                .help("Used when the source and target language would be the same. Must differ from the preferred target language.")
                 Picker("Source language", selection: $preferences.sourceLanguageMode) {
                     ForEach(SourceLanguageMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)

@@ -271,6 +271,36 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(prefs.fixedSourceLanguage.code, "fr", "An unrelated target change must not touch the fixed source")
     }
 
+    // MARK: - M3: fallback must differ from the preferred target
+
+    @MainActor
+    func testPreferencesPreventFallbackEqualToTarget() {
+        let prefs = makeTestPreferences()
+        prefs.preferredTargetLanguage = .english // default fallback is English -> collision
+        XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
+                         "Changing the target to the fallback language must auto-move the fallback")
+        XCTAssertEqual(prefs.fallbackLanguage, SupportedLanguage.all.first { $0 != .english },
+                       "The fallback moves to the first supported language that differs from the target")
+    }
+
+    @MainActor
+    func testFallbackUnchangedWhenTargetChangesToSomethingElse() {
+        let prefs = makeTestPreferences() // fallback English, target German
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
+        XCTAssertEqual(prefs.fallbackLanguage, .english, "No collision -> the fallback must stay unchanged")
+    }
+
+    @MainActor
+    func testFallbackGuardSurvivesReload() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        prefs.preferredTargetLanguage = .english // forces the fallback to move
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloaded.preferredTargetLanguage, .english)
+        XCTAssertNotEqual(reloaded.fallbackLanguage, reloaded.preferredTargetLanguage,
+                         "The adjusted fallback must persist and still differ from the target after reload")
+    }
+
     @MainActor
     func testDifferentLanguagesKeepTargetUnchanged() async {
         let mock = MockTranslationService()

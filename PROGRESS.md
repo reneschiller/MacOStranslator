@@ -19,8 +19,13 @@ owner has accepted it.
 
 ## Current milestone: M3 — Preferences
 
-- Status: done; five owner-reported items fixed, pending owner re-acceptance.
+- Status: done; six owner-reported items fixed, pending owner re-acceptance.
 - Owner-reported items from acceptance testing, all fixed:
+  0. **Fallback language must differ from the preferred target.** The
+     fallback picker in Preferences no longer offers the current target, and
+     changing the target to the fallback auto-moves the fallback to another
+     language (same guard pattern as fixed-source != target). The runtime
+     fallback chain stays as a safety net. SPEC.md section 5 updated.
   1. **Fallback language is now a preference.** Preferences has a new
      "Fallback language" picker (default English, persisted like the others).
      When the source language equals the target, the app now uses: the
@@ -66,9 +71,10 @@ owner has accepted it.
   "preferred target" is what the future global shortcut (M5) will translate
   into.
 - Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
-  33 tests green, including M3 tests for preference defaults, persistence
+  36 tests green, including M3 tests for preference defaults, persistence
   round-trip save/load, unknown-value fallback, window/preferences sync, the
-  fallback-language chain, and the fixed-source != target guard.
+  fallback-language chain, the fixed-source != target guard, and the new
+  fallback != target guard (incl. persistence after reload).
 - Known issues:
   - The launch-at-login toggle registers the app as a login item via Apple's
     ServiceManagement; inside unit tests that registration is not possible and
@@ -91,7 +97,9 @@ owner has accepted it.
   3. In Preferences with source mode "Fixed language": the fixed-source
      picker must **not offer the current target language** (e.g. French when
      the target is French). Also try setting the target to the fixed source
-     language — the fixed source should change by itself.
+     language — the fixed source should change by itself. Likewise the
+     **fallback picker must not offer the current target language**; setting
+     the target to the fallback language should auto-move the fallback.
   4. Quit the app and relaunch it: Preferences… should still show French /
      Fixed Spanish / Japanese / launch at login on, and the translator window
      should open with French as the target and Spanish preselected as the source.
