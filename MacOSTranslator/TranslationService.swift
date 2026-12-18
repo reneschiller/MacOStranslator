@@ -56,26 +56,17 @@ final class SystemTranslationService: TranslationService {
             }
             resolvedSource = detected
         }
-        // Build-SDK compatibility: the macOS 15 SDK (Xcode 16.x — e.g. the GitHub
-        // Actions macos-15 runner) exposes TranslationSession(configuration:),
-        // while macOS 26+ SDKs (Xcode 26+) only expose init(installedSource:target:).
-        // Pick whichever initializer the current SDK provides. Both APIs are
-        // otherwise identical for us: translate(_:) -> Response.targetText.
-        let session: TranslationSession
-        #if compiler(>=6.2)
+        // TranslationSession and translate(_:) are available since macOS 15.0 —
+        // the deployment target — so the engine itself needs no availability gate.
+        // The one API we use that the SDK marks macOS 26+ is the
+        // installedSource:target: initializer, so only that call is guarded.
         guard #available(macOS 26.0, *) else {
             throw TranslationError.systemTooOld
         }
-        session = TranslationSession(
+        let session = TranslationSession(
             installedSource: Locale.Language(languageCode: Locale.LanguageCode(resolvedSource.code)),
             target: Locale.Language(languageCode: Locale.LanguageCode(target.code))
         )
-        #else
-        session = TranslationSession(configuration: TranslationSession.Configuration(
-            source: Locale.Language(languageCode: Locale.LanguageCode(resolvedSource.code)),
-            target: Locale.Language(languageCode: Locale.LanguageCode(target.code))
-        ))
-        #endif
         do {
             let response = try await session.translate(text)
             return response.targetText

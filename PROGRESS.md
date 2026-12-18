@@ -20,13 +20,15 @@ owner has accepted it.
 ## CI note (M7 timeframe)
 
 - The "Build and Test" workflow was red on every commit from M2 onward. Cause:
-  the GitHub `macos-15` runner builds with **Xcode 16.4**, whose SDK only has
-  `TranslationSession(configuration:)` and no titled `alert(_:item:…)` overload,
-  while the local Xcode 27 SDK only has `init(installedSource:target:)`. Fixed
-  by conditional compilation (`#if compiler(>=6.2)`) for the session
-  initializer and by switching the cut-chord warning to the universally available
-  `alert(isPresented:)` + `Alert(...)` form. No behavior change. See commit
-  "CI fix: compile under the runner's Xcode 16.4 SDK…".
+  the GitHub `macos-15` runner's **default Xcode is 16.4** (macOS 15 SDK),
+  whose SDK exposes no accessible `TranslationSession` initializer and no
+  titled `alert(_:item:…)` overload, while the app (and the local Xcode 27)
+  use the macOS 26 SDK APIs (`init(installedSource:target:)`, titled item
+  alert). Fix (CI-only, no app behavior change): the workflow now selects the
+  newest installed Xcode on the runner (Xcode 26.x, macOS 26 SDK — the image
+  ships several) before building, and the cut-chord warning alert was moved
+  to the universally available `alert(isPresented:)` + `Alert(...)` form. See
+  commits "CI fix: …".
 
 ## Current milestone: M7 — Should-haves (always-on-top, history)
 

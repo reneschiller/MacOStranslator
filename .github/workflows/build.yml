@@ -14,8 +14,18 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Show available Xcode versions
-        run: sudo xcode-select --print-path && xcodebuild -version
+      - name: Select the newest installed Xcode
+        # The image's default Xcode 16.4 (macOS 15 SDK) cannot compile the app:
+        # its SDK exposes no accessible TranslationSession initializer and lacks
+        # newer SwiftUI alert overloads. The image also ships Xcode 26.x
+        # (macOS 26 SDK), which the app targets. Select the newest available.
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          sudo xcode-select --print-path
+          xcodebuild -version
 
       - name: Build the app (Release)
         run: |
