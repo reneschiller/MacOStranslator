@@ -16,10 +16,10 @@ owner has accepted it.
 | M5 | Text capture from clipboard on trigger | **Done — pending owner acceptance** |
 | M6 | Polish: copy button, auto-select, swap, window position, error states | **Done — pending owner acceptance** |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
-| M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Next — open, not started** |
+| M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Done — pending owner acceptance** |
 | M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Open, not started** |
 
-Current milestone: **M8** (release versioning & update convenience) — open, not started. M9 follows after M8 is accepted.
+Current milestone: **M8** (release versioning & update convenience) — done, pending owner acceptance. M9 follows after M8 is accepted.
 
 ## CI note (M7 timeframe)
 
@@ -35,7 +35,29 @@ Current milestone: **M8** (release versioning & update convenience) — open, no
   Fixed in commit bd63e0a — workflow run green: BUILD SUCCEEDED, 121 tests,
   0 failures, TEST SUCCEEDED.
 
-## Current milestone: M7 — Should-haves (always-on-top, history)
+## Current milestone: M8 — Release versioning & update convenience
+
+- Status: done, pending owner acceptance.
+- What was built:
+  - **App version 1.0.0:** `MARKETING_VERSION = 1.0.0` (build number `CURRENT_PROJECT_VERSION = 1`) in the Xcode project, so the built app's Info.plist reads `CFBundleShortVersionString = 1.0.0`. The menu bar menu now shows a disabled line at its bottom, **"MacOSTranslator 1.0.0"** (read from the app bundle at runtime via the new `AppVersion` helper, so a future version bump only changes the project setting).
+  - **Semantic release tags:** from this milestone on, releases are tagged `v1.0.0`, `v1.0.1`, `v1.1.0`, … and the tag always matches the app version. M8's release is tagged **`v1.0.0`** (the `m1`–`m7` tags remain as history).
+  - **CHANGELOG.md** at the repo root with a "1.0.0" entry summarizing the completed milestones M1–M8.
+  - **Install-Update.command** at the repo root, shipped inside every release zip. Double-clicking it: unpacks the accompanying app (if it is still zipped), removes the macOS quarantine attribute (`xattr -d com.apple.quarantine`) so the app opens without the Gatekeeper warning, quits a running old copy, replaces the app in `/Applications`, checks whether the Accessibility permission is still granted (prints exactly where to grant it if not), and launches the new version. It accepts `--no-launch` and an optional destination folder (used by the tests), and `--help`.
+  - **README.md** rewritten in plain English, opening with the emphasized **STEP 1** install/update instructions (unzip → double-click `Install-Update.command`, never the app directly). It covers install/update, what the app is and its status, first launch (Accessibility permission, on-device model download), where things live (SPEC.md, PROGRESS.md, CHANGELOG.md, Releases), troubleshooting (security warning and that the script removes it, Accessibility lost after an update, app does not start, manual fallback), and the MAJOR.MINOR.PATCH versioning scheme.
+  - **Release zip contents (from v1.0.0 on):** `MacOSTranslator.app` + `Install-Update.command` + `README.md`.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass — **127 tests green** (6 new M8 tests): the version menu-title formatting, the version read from the bundle Info.plist ("MacOSTranslator 1.0.0"), the script's existence, `--help` (exit 0 with usage), unknown option (exit 1), and a full scripted run against a dummy app in a temp folder proving quarantine removal and installation with `--no-launch` + custom destination. The Release .app's Info.plist shows `CFBundleShortVersionString = 1.0.0`, `CFBundleVersion = 1`.
+- Known issues:
+  - The version line in the menu bar menu is visual — check it by hand with the `v1.0.0` release build (bottom of the menu: "MacOSTranslator 1.0.0").
+  - The real first double-click of `Install-Update.command` in Terminal is manual — the script logic itself is covered by the automated tests.
+  - Same earlier notes still apply (ad-hoc signing, on-device model download on first translation, Accessibility may need re-granting after replacing the app — the script now reminds about this).
+- Owner should check next (using the `v1.0.0` release asset `MacOSTranslator-v1.0.0.zip`):
+  1. Download the `v1.0.0` release, unzip → you must see **three** items: `MacOSTranslator.app`, `Install-Update.command`, `README.md`.
+  2. Double-click **`Install-Update.command`** (do NOT double-click the app). A Terminal window runs the steps and ends with "Done"; the app in `/Applications` is replaced and launched, **without** the Gatekeeper warning. If Accessibility is missing, the Terminal prints where to grant it.
+  3. Click the menu bar icon → at the very bottom of the menu: **"MacOSTranslator 1.0.0"** (greyed out).
+  4. On GitHub: the release tagged **`v1.0.0`** exists with the zip attached, and its notes say what changed; `CHANGELOG.md` has the 1.0.0 entry; the Actions workflow ran green on the push.
+  5. Update path: later, when a `v1.0.1` zip exists, double-click its `Install-Update.command` — the old app is replaced automatically.
+
+## Previous milestone: M7 — Should-haves (always-on-top, history)
 
 - Status: done; owner acceptance items fixed (see below), pending owner
   re-acceptance. (The recordable shortcut part was already built in M4; M7

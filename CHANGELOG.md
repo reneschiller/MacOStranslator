@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to MacOSTranslator are documented here.
+Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
+MINOR for new features, MAJOR for breaking changes. The GitHub release tag
+always matches the app version (e.g. `v1.0.0`).
+
+## [1.0.0] — 2026-12-18
+
+First official release. Summarizes the completed milestones M1–M8:
+
+### Added
+- Menu bar app (icon next to the clock, no Dock icon) with a two-pane
+  translator window: editable source box on the left, read-only translation
+  on the right (M1).
+- Fully offline translation via Apple's on-device Translation framework:
+  source/target language dropdowns with auto-detect, Translate button, and
+  automatic translation ~0.5 s after typing stops (M2).
+- Preferences: preferred target language (default English), source language
+  mode (auto-detect or fixed), fallback target language (default German),
+  launch at login, and "Reset to defaults" (M3, M6).
+- Global shortcut: recordable double-press chord (default: double Cmd+C
+  within 500 ms) that opens the translator on selected text in any app;
+  the first press passes through, the second is swallowed; Accessibility
+  permission flow with a first-run explanation (M4).
+- Text capture: on trigger, the text your first press copied is read from
+  the clipboard, placed in the source box, and translated into the preferred
+  target language; silently ignored when nothing was selected (M5).
+- Polish: Copy button, auto-selected result after a shortcut trigger, swap
+  button (⇄), window position memory, character count, and clear
+  error states (unsupported language, missing model, missing permission)
+  (M6).
+- Always-on-top ("floating window") toggle and a translation history (last
+  20 entries, stored on device only) with a History button (M7).
+- Release versioning: app version 1.0.0 shown at the bottom of the menu bar
+  menu; semantic release tags (`v1.0.0` and up); this changelog;
+  `Install-Update.command` in every release zip (unpacks the app, removes
+  the quarantine attribute, installs to /Applications, checks the
+  Accessibility permission, and launches the new version); and a
+  non-technical `README.md` with install/update instructions (M8).

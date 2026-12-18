@@ -1642,4 +1642,100 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(mock.calls.count, 0, "A pending auto-translate must be cancelled by Clear")
     }
 
+    // MARK: - M8: release versioning (menu bar version line)
+
+    func testAppVersionMenuTitleFormatsTheVersion() {
+        XCTAssertEqual(AppVersion.menuTitle(for: "1.0.0"), "MacOSTranslator 1.0.0")
+        XCTAssertEqual(AppVersion.menuTitle(for: "1.2.3"), "MacOSTranslator 1.2.3")
+    }
+
+    func testAppVersionComesFromTheBundleInfoDictionary() {
+        // The test target is built with the same MARKETING_VERSION (1.0.0) as the app,
+        // so its generated Info.plist carries CFBundleShortVersionString = 1.0.0.
+        let bundle = Bundle(for: MacOSTranslatorTests.self)
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.0.0")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.0.0")
+    }
+
+    // MARK: - M8: Install-Update.command script
+
+    /// <repo>/Install-Update.command, located relative to this source file.
+    private func installUpdateScriptURL() -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // MacOSTranslatorTests/
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("Install-Update.command")
+    }
+
+    private func runProcess(_ launchPath: String, _ args: [String]) throws -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: launchPath)
+        process.arguments = args
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+    }
+
+    func testInstallUpdateScriptExistsInTheRepoRoot() {
+        XCTAssertTrue(FileManager.default.fileExists(atPath: installUpdateScriptURL().path),
+                      "Install-Update.command must exist at the repo root")
+    }
+
+    func testInstallUpdateScriptHelpArgument() throws {
+        let result = try runProcess("/bin/bash", [installUpdateScriptURL().path, "--help"])
+        XCTAssertEqual(result.status, 0, "--help must exit 0: \(result.output)")
+        XCTAssertTrue(result.output.contains("Usage"), "expected usage text, got: \(result.output)")
+    }
+
+    func testInstallUpdateScriptRejectsUnknownOption() throws {
+        let result = try runProcess("/bin/bash", [installUpdateScriptURL().path, "--bogus"])
+        XCTAssertEqual(result.status, 1, "an unknown option must exit 1")
+        XCTAssertTrue(result.output.contains("Unknown option"), "expected an error message, got: \(result.output)")
+    }
+
+    func testInstallUpdateScriptInstallsDummyAppAndRemovesQuarantine() throws {
+        let fileManager = FileManager.default
+        let tmp = fileManager.temporaryDirectory
+            .appendingPathComponent("InstallUpdateTest-\(UUID().uuidString)", isDirectory: true)
+        let dest = tmp.appendingPathComponent("dest", isDirectory: true)
+        try fileManager.createDirectory(at: tmp, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: dest, withIntermediateDirectories: true)
+        // Stage a fake release folder: the script plus a dummy app bundle.
+        try fileManager.copyItem(at: installUpdateScriptURL(),
+                                 to: tmp.appendingPathComponent("Install-Update.command"))
+        let dummyApp = tmp.appendingPathComponent("MacOSTranslator.app", isDirectory: true)
+        try fileManager.createDirectory(at: dummyApp, withIntermediateDirectories: true)
+        try "dummy".write(to: dummyApp.appendingPathComponent("Contents.txt"), atomically: true, encoding: .utf8)
+        // Give the dummy app the quarantine attribute, like a freshly downloaded zip has.
+        let setQuarantine = try runProcess("/usr/bin/xattr",
+                                           ["-w", "com.apple.quarantine", "test-quarantine", dummyApp.path])
+        XCTAssertEqual(setQuarantine.status, 0, "could not set the quarantine attribute on the dummy app")
+        let before = try runProcess("/usr/bin/xattr", ["-l", dummyApp.path])
+        XCTAssertTrue(before.output.contains("com.apple.quarantine"),
+                      "dummy app should carry the quarantine attribute before the run")
+
+        // Run the script against the temp destination, without launching the app.
+        let scriptCopy = tmp.appendingPathComponent("Install-Update.command").path
+        let result = try runProcess("/bin/bash", [scriptCopy, "--no-launch", dest.path])
+        XCTAssertEqual(result.status, 0, "script failed: \(result.output)")
+
+        // The app was installed into the destination folder…
+        let installedApp = dest.appendingPathComponent("MacOSTranslator.app", isDirectory: true)
+        XCTAssertTrue(fileManager.fileExists(atPath: installedApp.appendingPathComponent("Contents.txt").path),
+                      "the dummy app must be copied to the destination folder")
+        // …and the quarantine attribute is gone from both the unpacked app and the installed copy.
+        let after = try runProcess("/usr/bin/xattr", ["-l", dummyApp.path])
+        XCTAssertFalse(after.output.contains("com.apple.quarantine"),
+                       "the script must remove the quarantine attribute from the app")
+        let installedAttrs = try runProcess("/usr/bin/xattr", ["-l", installedApp.path])
+        XCTAssertFalse(installedAttrs.output.contains("com.apple.quarantine"))
+        // The script reports its steps, including the Accessibility permission check.
+        XCTAssertTrue(result.output.contains("Quarantine attribute removed"))
+        XCTAssertTrue(result.output.contains("Accessibility permission"))
+    }
+
 }

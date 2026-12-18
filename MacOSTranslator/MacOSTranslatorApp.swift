@@ -83,6 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(menuItem("Preferences…", keyEquivalent: ",", action: #selector(openPreferences)))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(menuItem("Quit MacOSTranslator", keyEquivalent: "q", action: #selector(quit)))
+        // M8: the app version sits at the bottom of the menu bar menu.
+        menu.addItem(NSMenuItem.separator())
+        let versionItem = menuItem(AppVersion.menuTitle(), action: nil)
+        versionItem.isEnabled = false
+        menu.addItem(versionItem)
         item.menu = menu
         statusItem = item
 
@@ -191,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AccessibilityTrust.openSettings()
     }
 
-    private func menuItem(_ title: String, keyEquivalent: String = "", action: Selector) -> NSMenuItem {
+    private func menuItem(_ title: String, keyEquivalent: String = "", action: Selector?) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
         item.target = self
         return item
