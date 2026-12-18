@@ -15,6 +15,11 @@ nothing is sent anywhere.
 > 2. Unzip it. You get three things: `MacOSTranslator.app`, `Install-Update.command`, and this `README.md`.
 > 3. **Double-click `Install-Update.command`** (macOS opens it in Terminal).
 > 4. Follow the messages in the Terminal window. When it says "Done", the new version is installed in `/Applications` and launched.
+>
+> **Note:** on the very first run, macOS may show its security warning for the
+> script itself (see Troubleshooting below). Confirm it once (right-click →
+> Open → Open Anyway, or the `xattr` Terminal command) — from then on the
+> script opens normally.
 
 The script does everything for you: it unpacks the app, removes the
 macOS security ("quarantine") flag so the app opens without a warning,
@@ -69,6 +74,14 @@ version automatically.
 
 ## Troubleshooting
 
+- **The "Install-Update.command" itself shows the malware/security warning on
+  the very first run:** the same Gatekeeper warning can appear for the script
+  itself, because it was downloaded from the internet. Fix it once, either by
+  right-clicking `Install-Update.command` → **Open** → **Open Anyway**
+  ("Trotzdem öffnen"), or by opening Terminal in the unzipped folder and running
+  `xattr -dr com.apple.quarantine .` once. After that, double-click the script
+  normally — the script removes the flag from the app itself, so the app never
+  shows the warning.
 - **"MacOSTranslator is damaged and can't be opened" / security warning on
   first launch:** this is macOS Gatekeeper blocking apps from unidentified
   developers. `Install-Update.command` removes this block automatically
