@@ -25,10 +25,11 @@ owner has accepted it.
   titled `alert(_:item:…)` overload, while the app (and the local Xcode 27)
   use the macOS 26 SDK APIs (`init(installedSource:target:)`, titled item
   alert). Fix (CI-only, no app behavior change): the workflow now selects the
-  newest installed Xcode on the runner (Xcode 26.x, macOS 26 SDK — the image
-  ships several) before building, and the cut-chord warning alert was moved
-  to the universally available `alert(isPresented:)` + `Alert(...)` form. See
-  commits "CI fix: …".
+  newest installed Xcode on the runner (Xcode 26.3 was selected, macOS 26 SDK —
+  the image ships several) before building, and the cut-chord warning alert was
+  moved to the universally available `alert(isPresented:)` + `Alert(...)` form.
+  Fixed in commit bd63e0a — workflow run green: BUILD SUCCEEDED, 121 tests,
+  0 failures, TEST SUCCEEDED.
 
 ## Current milestone: M7 — Should-haves (always-on-top, history)
 
