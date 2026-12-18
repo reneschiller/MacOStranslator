@@ -16,6 +16,10 @@ owner has accepted it.
 | M5 | Text capture from clipboard on trigger | **Done — pending owner acceptance** |
 | M6 | Polish: copy button, auto-select, swap, window position, error states | **Done — pending owner acceptance** |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
+| M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Next — open, not started** |
+| M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Open, not started** |
+
+Current milestone: **M8** (release versioning & update convenience) — open, not started. M9 follows after M8 is accepted.
 
 ## CI note (M7 timeframe)
 
