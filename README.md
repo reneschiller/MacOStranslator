@@ -17,9 +17,9 @@ nothing is sent anywhere.
 > 4. Follow the messages in the Terminal window. When it says "Done", the new version is installed in `/Applications` and launched.
 >
 > **Note:** on the very first run, macOS may show its security warning for the
-> script itself (see Troubleshooting below). Confirm it once (right-click →
-> Open → Open Anyway, or the `xattr` Terminal command) — from then on the
-> script opens normally.
+> script itself. The reliable fix is Terminal: type `bash `, drag
+> `Install-Update.command` into the Terminal window, press Return (details
+> in Troubleshooting below). From then on the script opens normally.
 
 The script does everything for you: it unpacks the app, removes the
 macOS security ("quarantine") flag so the app opens without a warning,
@@ -75,13 +75,19 @@ version automatically.
 ## Troubleshooting
 
 - **The "Install-Update.command" itself shows the malware/security warning on
-  the very first run:** the same Gatekeeper warning can appear for the script
-  itself, because it was downloaded from the internet. Fix it once, either by
-  right-clicking `Install-Update.command` → **Open** → **Open Anyway**
-  ("Trotzdem öffnen"), or by opening Terminal in the unzipped folder and running
-  `xattr -dr com.apple.quarantine .` once. After that, double-click the script
-  normally — the script removes the flag from the app itself, so the app never
-  shows the warning.
+  the very first run:** the script was downloaded from the internet, so macOS
+  marks it as quarantined — and a script cannot remove its own mark before it
+  runs. On recent macOS versions the right-click dialog may not even offer an
+  "Open Anyway" button for scripts. The reliable way is Terminal:
+  1. Open Terminal (Applications → Utilities → Terminal).
+  2. Type `bash ` (with a trailing space), then **drag `Install-Update.command`
+     from the unzipped folder into the Terminal window** — its path appears
+     automatically — and press Return. The script runs immediately, no warning.
+  3. So that plain double-clicking works from then on, afterwards run once in
+     the unzipped folder: `xattr -dr com.apple.quarantine .`
+  (Right-click → Open → "Open Anyway" also works on macOS versions that offer
+  the button.) The script itself removes the flag from the app, so the app
+  never shows the warning.
 - **"MacOSTranslator is damaged and can't be opened" / security warning on
   first launch:** this is macOS Gatekeeper blocking apps from unidentified
   developers. `Install-Update.command` removes this block automatically
