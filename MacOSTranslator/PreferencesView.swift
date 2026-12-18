@@ -148,11 +148,22 @@ struct PreferencesView: View {
 /// Sparkle shows its standard update dialog when an update is found;
 /// Sparkle-installed updates arrive without the browser quarantine, so they
 /// install without Gatekeeper warnings.
+/// M10: the section also shows the current version (version + build number,
+/// read from the app bundle) and, once the update feed has been read, the
+/// newest available version from the feed.
 private struct UpdatesSection: View {
     let updater: SPUUpdater
+    /// M10: reads the newest available version from the update feed.
+    @StateObject private var feedInfo = UpdateFeedInfoModel()
 
     var body: some View {
         Section("Updates") {
+            // M10: current version including the build number.
+            Text("Current version: \(AppVersion.versionWithBuild())")
+            // M10: newest available version from the update feed, when known.
+            if let newest = feedInfo.newestAvailable {
+                Text("Newest available version: \(newest.displayString)")
+            }
             Toggle("Check for updates automatically",
                    isOn: Binding(get: { updater.automaticallyChecksForUpdates },
                                  set: { updater.automaticallyChecksForUpdates = $0 }))
@@ -166,6 +177,7 @@ private struct UpdatesSection: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        .onAppear { feedInfo.refresh() }
     }
 }
 

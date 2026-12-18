@@ -23,7 +23,9 @@ struct MacOSTranslatorApp: App {
         let _ = appDelegate.bind(openWindow)
 
         // M6 acceptance: the window title shows the app name.
-        Window("MacOSTranslator", id: "translator") {
+        // M10: the title bar shows the version including the build number,
+        // e.g. "MacOSTranslator 1.1.0 (build 3)" (read from the app bundle).
+        Window(AppVersion.menuTitle(), id: "translator") {
             TranslatorView()
                 .frame(minWidth: 700, minHeight: 360)
         }
@@ -83,7 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(menuItem("Preferences…", keyEquivalent: ",", action: #selector(openPreferences)))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(menuItem("Quit MacOSTranslator", keyEquivalent: "q", action: #selector(quit)))
-        // M8: the app version sits at the bottom of the menu bar menu.
+        // M8/M10: the app version including the build number sits at the
+        // bottom of the menu bar menu, e.g. "MacOSTranslator 1.1.0 (build 3)".
         menu.addItem(NSMenuItem.separator())
         let versionItem = menuItem(AppVersion.menuTitle(), action: nil)
         versionItem.isEnabled = false

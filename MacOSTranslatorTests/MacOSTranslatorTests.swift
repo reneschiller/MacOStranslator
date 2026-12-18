@@ -1642,19 +1642,171 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(mock.calls.count, 0, "A pending auto-translate must be cancelled by Clear")
     }
 
-    // MARK: - M8: release versioning (menu bar version line)
+    // MARK: - M8/M10: release versioning (menu bar version line)
 
     func testAppVersionMenuTitleFormatsTheVersion() {
-        XCTAssertEqual(AppVersion.menuTitle(for: "1.0.0"), "MacOSTranslator 1.0.0")
-        XCTAssertEqual(AppVersion.menuTitle(for: "1.2.3"), "MacOSTranslator 1.2.3")
+        XCTAssertEqual(AppVersion.menuTitle(for: "1.0.0", build: "1"), "MacOSTranslator 1.0.0 (build 1)")
+        XCTAssertEqual(AppVersion.menuTitle(for: "1.2.3", build: "10"), "MacOSTranslator 1.2.3 (build 10)")
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.1.0) as the app,
-        // so its generated Info.plist carries CFBundleShortVersionString = 1.1.0.
+        // The test target is built with the same MARKETING_VERSION (1.1.0) and
+        // CURRENT_PROJECT_VERSION (3) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.1.0 and CFBundleVersion = 3.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.1.0")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.1.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "3")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.1.0 (build 3)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.1.0 (build 3)")
+    }
+
+    // MARK: - M10: version display everywhere (incl. build number)
+
+    func testAppVersionDisplayStringFormatsVersionAndBuild() {
+        XCTAssertEqual(AppVersion.displayString(version: "1.1.0", build: "3"), "1.1.0 (build 3)")
+        XCTAssertEqual(AppVersion.displayString(version: "2.0.0", build: "12"), "2.0.0 (build 12)")
+    }
+
+    func testAppVersionFallsBackWhenTheBundleCarriesNoVersionOrBuild() throws {
+        // A bundle whose Info.plist has neither key must fall back to 0.0.0 / 0.
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppVersionFallback-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict></dict></plist>"
+            .write(to: dir.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
+        let bundle = Bundle(path: dir.path)
+        XCTAssertNotNil(bundle)
+        XCTAssertEqual(AppVersion.versionString(in: bundle!), "0.0.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle!), "0")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle!), "0.0.0 (build 0)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle!), "MacOSTranslator 0.0.0 (build 0)")
+    }
+
+    func testAvailableUpdateComparesVersionNumericallyThenBuild() {
+        let v190b5 = AvailableUpdate(version: "1.9.0", build: "5")
+        let v1100b1 = AvailableUpdate(version: "1.10.0", build: "1")
+        let v1100b2 = AvailableUpdate(version: "1.10.0", build: "2")
+        let v200b1 = AvailableUpdate(version: "2.0.0", build: "1")
+        XCTAssertTrue(v1100b1.isNewer(than: v190b5), "1.10.0 must beat 1.9.0 (numeric, not alphabetical)")
+        XCTAssertFalse(v190b5.isNewer(than: v1100b1))
+        XCTAssertTrue(v1100b2.isNewer(than: v1100b1), "Same version: the higher build number wins")
+        XCTAssertFalse(v1100b1.isNewer(than: v1100b2))
+        XCTAssertTrue(v200b1.isNewer(than: v1100b2))
+        XCTAssertFalse(v1100b2.isNewer(than: v1100b2), "An update is not newer than itself")
+        XCTAssertEqual(v1100b2.displayString, "1.10.0 (build 2)")
+    }
+
+    /// Stand-in for the update feed (M10): returns a canned newest update, so
+    /// no network runs inside the tests.
+    final class MockFeedInfo: UpdateFeedInfoProviding {
+        var update: AvailableUpdate?
+        private(set) var calls = 0
+        func newestAvailableUpdate(completion: @escaping (AvailableUpdate?) -> Void) {
+            calls += 1
+            completion(update)
+        }
+    }
+
+    private func appcastXML(_ items: String) -> String {
+        """
+        <?xml version="1.0" standalone="yes"?>
+        <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+            <channel>
+                <title>MacOSTranslator</title>
+        \(items)
+            </channel>
+        </rss>
+        """
+    }
+
+    private func appcastItem(version: String, build: String) -> String {
+        """
+                <item>
+                    <title>\(version)</title>
+                    <sparkle:version>\(build)</sparkle:version>
+                    <sparkle:shortVersionString>\(version)</sparkle:shortVersionString>
+                </item>
+        """
+    }
+
+    func testAppcastParserPicksTheNewestItem() {
+        let xml = appcastXML(
+            appcastItem(version: "1.9.0", build: "5") +
+            appcastItem(version: "1.10.0", build: "1") +
+            appcastItem(version: "1.10.0", build: "2")
+        )
+        let newest = AppcastParser.newestUpdate(from: Data(xml.utf8))
+        XCTAssertEqual(newest, AvailableUpdate(version: "1.10.0", build: "2"))
+    }
+
+    func testAppcastParserReadsASingleItem() {
+        let xml = appcastXML(appcastItem(version: "1.1.0", build: "3"))
+        XCTAssertEqual(AppcastParser.newestUpdate(from: Data(xml.utf8)),
+                       AvailableUpdate(version: "1.1.0", build: "3"))
+    }
+
+    func testAppcastParserReturnsNilForMalformedOrEmptyFeeds() {
+        XCTAssertNil(AppcastParser.newestUpdate(from: Data("not xml at all".utf8)))
+        XCTAssertNil(AppcastParser.newestUpdate(from: Data(appcastXML("").utf8)),
+                     "A feed without items must yield nil")
+        // An item missing the sparkle attributes must be skipped.
+        let xml = appcastXML("<item><title>broken</title></item>")
+        XCTAssertNil(AppcastParser.newestUpdate(from: Data(xml.utf8)))
+    }
+
+    /// The committed repo appcast must announce the same version AND build
+    /// number as the app bundle — that is what the Preferences "Updates"
+    /// section shows as "newest available version".
+    func testRepoAppcastAnnouncesTheCurrentVersionAndBuild() throws {
+        let appcast = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("appcast.xml")
+        let data = try Data(contentsOf: appcast)
+        let bundle = Bundle(for: MacOSTranslatorTests.self)
+        XCTAssertEqual(AppcastParser.newestUpdate(from: data),
+                       AvailableUpdate(version: AppVersion.versionString(in: bundle),
+                                       build: AppVersion.buildString(in: bundle)),
+                       "appcast.xml must announce the current version and build number")
+    }
+
+    @MainActor
+    func testUpdateFeedInfoModelShowsTheNewestAvailableVersion() async throws {
+        let feed = MockFeedInfo()
+        feed.update = AvailableUpdate(version: "1.2.0", build: "4")
+        let model = UpdateFeedInfoModel(feed: feed)
+        XCTAssertNil(model.newestAvailable)
+        model.refresh()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(feed.calls, 1)
+        XCTAssertEqual(model.newestAvailable, AvailableUpdate(version: "1.2.0", build: "4"))
+    }
+
+    @MainActor
+    func testUpdateFeedInfoModelHandlesAnUnavailableFeed() async throws {
+        let feed = MockFeedInfo() // update = nil, like a failed download
+        let model = UpdateFeedInfoModel(feed: feed)
+        model.refresh()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(feed.calls, 1)
+        XCTAssertNil(model.newestAvailable, "No line is shown when the feed is unavailable")
+    }
+
+    /// Source-level guard: the version (with build number) must really be shown
+    /// in all three places — menu bar menu bottom line, translator window
+    /// title bar, and Preferences → Updates.
+    func testVersionWithBuildIsShownInMenuWindowTitleAndPreferences() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let appFile = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
+        XCTAssertTrue(appFile.contains("menuItem(AppVersion.menuTitle(), action: nil)"),
+                      "The menu bar menu's bottom line must use AppVersion.menuTitle() (version + build)")
+        XCTAssertTrue(appFile.contains("Window(AppVersion.menuTitle(), id: \"translator\")"),
+                      "The translator window's title bar must use AppVersion.menuTitle() (version + build)")
+        let prefsFile = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertTrue(prefsFile.contains("Current version: \\(AppVersion.versionWithBuild())"),
+                      "Preferences → Updates must show the current version + build from the app bundle")
+        XCTAssertTrue(prefsFile.contains("Newest available version: \\(newest.displayString)"),
+                      "Preferences → Updates must show the newest available version from the feed")
     }
 
     // MARK: - M8: Install-Update.command script

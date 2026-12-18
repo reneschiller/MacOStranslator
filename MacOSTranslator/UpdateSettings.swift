@@ -62,3 +62,124 @@ protocol UpdateSettingsControlling {
     /// The "Check for updates now" button.
     func checkForUpdatesNow()
 }
+
+/// M10: one published release as described by an item in the update feed
+/// (appcast.xml): the version (`sparkle:shortVersionString`) and the build
+/// number (`sparkle:version`).
+struct AvailableUpdate: Equatable {
+    let version: String
+    let build: String
+
+    /// "1.1.0 (build 3)" — the same format AppVersion uses everywhere (M10).
+    var displayString: String {
+        AppVersion.displayString(version: version, build: build)
+    }
+
+    /// Sparkle's update comparison: the version first (numerically, component
+    /// by component, so 1.10.0 is newer than 1.9.0), then the build number.
+    func isNewer(than other: AvailableUpdate) -> Bool {
+        let a = version.split(separator: ".").compactMap { Int($0) }
+        let b = other.version.split(separator: ".").compactMap { Int($0) }
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0
+            let y = i < b.count ? b[i] : 0
+            if x != y { return x > y }
+        }
+        return (Int(build) ?? 0) > (Int(other.build) ?? 0)
+    }
+}
+
+/// M10: parses an appcast (Sparkle update feed) and picks the newest item.
+/// Pure Foundation, so it is fully unit-testable without any network.
+enum AppcastParser {
+    /// The newest item in the given appcast XML data, or nil when the feed
+    /// is malformed or carries no usable item.
+    static func newestUpdate(from data: Data) -> AvailableUpdate? {
+        let delegate = AppcastDelegate()
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        guard parser.parse() else { return nil }
+        var newest: AvailableUpdate?
+        for item in delegate.items where newest == nil || item.isNewer(than: newest!) {
+            newest = item
+        }
+        return newest
+    }
+
+    /// XMLParser delegate that collects every item's sparkle:shortVersionString
+    /// and sparkle:version.
+    private final class AppcastDelegate: NSObject, XMLParserDelegate {
+        private(set) var items: [AvailableUpdate] = []
+        private var currentVersion: String?
+        private var currentBuild: String?
+        private var elementText = ""
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?,
+                    attributes attributeDict: [String: String] = [:]) {
+            elementText = ""
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            elementText += string
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String,
+                    namespaceURI: String?, qualifiedName qName: String?) {
+            let text = elementText.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch elementName {
+            case "sparkle:shortVersionString", "shortVersionString":
+                currentVersion = text.isEmpty ? nil : text
+            case "sparkle:version", "version":
+                // Only the item-level sparkle:version is the build number; the
+                // rss-level version="2.0" attribute is not an element text.
+                currentBuild = text.isEmpty ? nil : text
+            case "item":
+                if let version = currentVersion, let build = currentBuild {
+                    items.append(AvailableUpdate(version: version, build: build))
+                }
+                currentVersion = nil
+                currentBuild = nil
+            default:
+                break
+            }
+        }
+    }
+}
+
+/// M10: where the Preferences "Updates" section reads the newest available
+/// version from. The real implementation downloads the appcast feed; tests use
+/// a mock, so no network runs inside the test suite.
+protocol UpdateFeedInfoProviding {
+    func newestAvailableUpdate(completion: @escaping (AvailableUpdate?) -> Void)
+}
+
+/// The real feed reader (M10): downloads the repo-hosted appcast.xml
+/// (UpdateFeed.url) and parses its newest item.
+final class AppcastFeedInfo: UpdateFeedInfoProviding {
+    func newestAvailableUpdate(completion: @escaping (AvailableUpdate?) -> Void) {
+        URLSession.shared.dataTask(with: UpdateFeed.url) { data, _, _ in
+            completion(data.flatMap { AppcastParser.newestUpdate(from: $0) })
+        }.resume()
+    }
+}
+
+/// M10: observable model behind the "current version" / "newest available
+/// version" lines in Preferences → Updates.
+@MainActor
+final class UpdateFeedInfoModel: ObservableObject {
+    /// The newest version the update feed knows about, once loaded.
+    @Published private(set) var newestAvailable: AvailableUpdate?
+    private let feed: UpdateFeedInfoProviding
+
+    init(feed: UpdateFeedInfoProviding = AppcastFeedInfo()) {
+        self.feed = feed
+    }
+
+    /// (Re)downloads the feed and updates `newestAvailable`.
+    func refresh() {
+        feed.newestAvailableUpdate { [weak self] update in
+            Task { @MainActor in self?.newestAvailable = update }
+        }
+    }
+}

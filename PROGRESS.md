@@ -18,9 +18,9 @@ owner has accepted it.
 | M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
 | M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Done — pending owner acceptance** |
 | M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Done — pending owner acceptance** |
-| M10 | Version display everywhere: menu bar menu and translator window title show "version (build N)"; Preferences → Updates shows current version and newest available version | **Next — open, not started** |
+| M10 | Version display everywhere: menu bar menu and translator window title show "version (build N)"; Preferences → Updates shows current version and newest available version | **Done — pending owner acceptance** |
 
-Current milestone: **M10** (version display everywhere incl. build number) — open, not started. M9 was accepted before M10 started; the M9 owner-reported bug was fixed within M9 (version stays 1.1.0, v1.1.0 assets replaced/re-signed).
+Current milestone: **M10** (version display everywhere incl. build number) — done, pending owner acceptance. Released as **v1.1.0, build 3** (re-release under the same version tag with the next unique build number, per SPEC.md section 13; the v1.1.0 release assets were replaced and re-signed). M9 was accepted before M10 started; the M9 owner-reported bug was fixed within M9 (version stays 1.1.0).
 
 ## CI note (M7 timeframe)
 
@@ -36,7 +36,71 @@ Current milestone: **M10** (version display everywhere incl. build number) — o
   Fixed in commit bd63e0a — workflow run green: BUILD SUCCEEDED, 121 tests,
   0 failures, TEST SUCCEEDED.
 
-## Current milestone: M9 — Automatic updates via Sparkle
+## Current milestone: M10 — Version display everywhere (incl. build number)
+
+- Status: done, pending owner acceptance. Released as **v1.1.0, build 3**
+  (same version tag `v1.1.0`, next unique build number per SPEC.md section 13;
+  the v1.1.0 release's zip and appcast.xml assets were replaced and the new
+  zip re-signed with `sign_update`, signature verified).
+- What was built:
+  - **Version + build string (M10):** the new `AppVersion.buildString` /
+    `versionWithBuild` / `displayString` helpers read both the version
+    (`CFBundleShortVersionString` = MARKETING_VERSION = 1.1.0) and the build
+    number (`CFBundleVersion` = CURRENT_PROJECT_VERSION = **3**, bumped from
+    2 in the Xcode project) from the app bundle and format them as
+    "1.1.0 (build 3)".
+  - **(a) Menu bar menu:** the bottom line now reads
+    **"MacOSTranslator 1.1.0 (build 3)"** (was "MacOSTranslator 1.1.0").
+  - **(b) Translator window title bar:** now **"MacOSTranslator 1.1.0 (build 3)"**
+    (was "MacOSTranslator").
+  - **(c) Preferences → Updates:** now shows **"Current version: 1.1.0 (build 3)"**
+    and, once the update feed has been read, **"Newest available version: …"**
+    from the appcast. The feed reading is a small Sparkle-free layer added to
+    `UpdateSettings.swift`: `AppcastParser` parses the appcast XML and picks
+    the newest item using Sparkle's comparison (version numerically, then build
+    number), `AppcastFeedInfo` downloads the repo-hosted `appcast.xml`, and
+    `UpdateFeedInfoModel` is the observable model the section binds to — behind
+    a protocol, so tests use a mock and no network runs in the suite.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  **145 tests green** (10 new/updated M10 tests): version+build formatting,
+  version and build read from the bundle Info.plist ("1.1.0" / "3"), the
+  "0.0.0 (build 0)" fallback for a bundle without version keys, update
+  comparison (1.10.0 beats 1.9.0 numerically, higher build wins on equal
+  versions), appcast parsing (newest of several items, single item, malformed
+  / empty / attribute-less feeds → nil), the committed `appcast.xml`
+  announcing the current version AND build, the feed-info model with a mock
+  (newest shown, nil when the feed is unavailable), and a source-level guard
+  that all three UI places really use the version+build string. The built
+  Release .app's Info.plist carries `CFBundleShortVersionString = 1.1.0` and
+  `CFBundleVersion = 3`; the release zip's `sparkle:edSignature` was verified
+  with `sign_update --verify`.
+- Known issues:
+  - The "Newest available version" line appears a moment after Preferences
+    opens (it is read from the online feed); with no network it stays hidden —
+    the current version line is always shown. This is by design.
+  - The three version displays are visual — check them by hand with the
+    replaced `v1.1.0` release asset.
+  - Same earlier notes still apply (ad-hoc signing, on-device model download
+    on first translation, Accessibility may need re-granting after replacing
+    the app).
+- Owner should check next (using the replaced `v1.1.0` release asset
+  `MacOSTranslator-v1.1.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Menu bar icon → at the very bottom of the menu: **"MacOSTranslator 1.1.0
+     (build 3)"** (greyed out).
+  3. Open Translator → the window's title bar reads **"MacOSTranslator 1.1.0
+     (build 3)"**.
+  4. Preferences… → Updates: **"Current version: 1.1.0 (build 3)"**; after a
+     moment **"Newest available version: 1.1.0 (build 3)"** appears (the feed
+     currently announces this same build). The two toggles and "Check for
+     updates now" still work as in M9.
+  5. On GitHub: release **`v1.1.0`** has the replaced assets
+     `MacOSTranslator-v1.1.0.zip` and `appcast.xml` (announcing build 3 with a
+     valid signature); the committed `appcast.xml` on main matches; the
+     Actions workflow ran green on the push; `CHANGELOG.md` has the 1.1.0
+     build 3 note.
+
+## Previous milestone: M9 — Automatic updates via Sparkle
 
 - Status: done, pending owner acceptance. Released as **v1.1.0**.
 - **M9 owner-reported bug (fixed within M9, version kept at 1.1.0):** on first

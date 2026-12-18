@@ -57,3 +57,14 @@ First official release. Summarizes the completed milestones M1–M8:
   committed.
 - `Install-Update.command` remains the documented way to install the very
   first version and the manual fallback if automatic updates ever fail.
+
+### 1.1.0 (build 3) — 2026-12-18
+
+- **Version display everywhere (M10).** The app version including the build
+  number — e.g. "MacOSTranslator 1.1.0 (build 3)" — is now shown in all three
+  places: the bottom line of the menu bar menu, the translator window's title
+  bar, and Preferences → Updates. The Updates section also shows the newest
+  available version from the signed update feed when one is published.
+- Released as a re-release under the same tag `v1.1.0` with the next unique
+  build number (3); the release zip and `appcast.xml` were replaced and
+  re-signed.
