@@ -1,4 +1,5 @@
 import SwiftUI
+import Sparkle
 
 /// The Preferences window (shown in the app's Settings scene): preferred
 /// target language, source language mode, and launch at login. Every change
@@ -88,9 +89,12 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            // M9: automatic updates via Sparkle (standard options).
-            if let updateSettings = SparkleUpdateController.shared?.settings {
-                UpdatesSection(settings: updateSettings)
+            // M9: automatic updates via Sparkle (standard options). The toggles
+            // bind directly to the shared updater's real (persisted) properties,
+            // so they always show Sparkle's actual values — including the choice
+            // made in Sparkle's first-run popup.
+            if let updater = SparkleUpdateController.shared?.updater {
+                UpdatesSection(updater: updater)
             }
             Section("General") {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
@@ -135,20 +139,28 @@ struct PreferencesView: View {
     }
 }
 
-/// M9: the "Updates" section of Preferences, bound to Sparkle's standard
-/// options: automatic checks (on by default), automatic installs (on by
-/// default), and a manual "Check for updates now". Sparkle shows its standard
-/// update dialog when an update is found; Sparkle-installed updates arrive
-/// without the browser quarantine, so they install without Gatekeeper warnings.
+/// M9: the "Updates" section of Preferences. Both toggles bind DIRECTLY to the
+/// shared SPUUpdater's real properties (which Sparkle persists in its standard
+/// defaults), reading them live on every render and writing straight through on
+/// toggle — so the section always reflects Sparkle's actual settings, including
+/// a choice made in Sparkle's first-run popup, and toggling here really changes
+/// Sparkle's behavior. "Check for updates now" calls the shared updater.
+/// Sparkle shows its standard update dialog when an update is found;
+/// Sparkle-installed updates arrive without the browser quarantine, so they
+/// install without Gatekeeper warnings.
 private struct UpdatesSection: View {
-    @ObservedObject var settings: SparkleUpdateSettings
+    let updater: SPUUpdater
 
     var body: some View {
         Section("Updates") {
-            Toggle("Check for updates automatically", isOn: $settings.automaticallyChecksForUpdates)
-            Toggle("Install updates automatically", isOn: $settings.automaticallyDownloadsUpdates)
+            Toggle("Check for updates automatically",
+                   isOn: Binding(get: { updater.automaticallyChecksForUpdates },
+                                 set: { updater.automaticallyChecksForUpdates = $0 }))
+            Toggle("Install updates automatically",
+                   isOn: Binding(get: { updater.automaticallyDownloadsUpdates },
+                                 set: { updater.automaticallyDownloadsUpdates = $0 }))
             Button("Check for updates now") {
-                settings.checkForUpdatesNow()
+                updater.checkForUpdates()
             }
             Text("New versions of MacOSTranslator are downloaded and installed automatically. The first install still uses Install-Update.command from the release zip.")
                 .font(.caption)

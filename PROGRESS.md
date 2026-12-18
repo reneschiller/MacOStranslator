@@ -19,7 +19,7 @@ owner has accepted it.
 | M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Done — pending owner acceptance** |
 | M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Done — pending owner acceptance** |
 
-Current milestone: **M9** (automatic updates via Sparkle) — done, pending owner acceptance. M8 was accepted before M9 started.
+Current milestone: **M9** (automatic updates via Sparkle) — done, pending owner acceptance. M8 was accepted before M9 started. **M9 owner-reported bug fixed within M9** (see below); version stays 1.1.0 and the v1.1.0 release assets were replaced/re-signed.
 
 ## CI note (M7 timeframe)
 
@@ -38,6 +38,35 @@ Current milestone: **M9** (automatic updates via Sparkle) — done, pending owne
 ## Current milestone: M9 — Automatic updates via Sparkle
 
 - Status: done, pending owner acceptance. Released as **v1.1.0**.
+- **M9 owner-reported bug (fixed within M9, version kept at 1.1.0):** on first
+  launch Sparkle's popup asked how to handle updates and the owner chose
+  "automatically update and install", but Preferences → Updates still showed
+  both toggles OFF. Root cause: the Preferences toggles were bound to a wrapper
+  that had **copied** the updater's values once at launch, so the popup's
+  choice (written later by Sparkle into its standard defaults) was never shown
+  and toggling did not reliably drive Sparkle. Fix: the "Updates" section now
+  binds **directly to the shared `SPUUpdater`'s real properties**
+  (`automaticallyChecksForUpdates`, `automaticallyDownloadsUpdates`) with live
+  reads and write-through, and "Check for updates now" calls
+  `updater.checkForUpdates()` on the shared updater. New tests: a mock-updater
+  wiring test (write-through + persistence), a regression test that an external
+  change (the popup) is visible immediately through the settings, and a
+  source-level guard that the toggles bind to the shared updater directly.
+  Full suite: **135 tests green**; `xcodebuild build`/`test` (Release) pass. The
+  v1.1.0 zip asset was rebuilt, re-signed (signature verified with
+  `sign_update`), and **replaced on the v1.1.0 release**; `appcast.xml` was
+  regenerated with `generate_appcast`, re-committed, and re-uploaded to the
+  release. Version remains 1.1.0 (build 2).
+- Owner re-test steps for this fix:
+  1. Install the replaced `MacOSTranslator-v1.1.0.zip` via README STEP 1.
+  2. On first launch, answer Sparkle's popup with "automatically update and
+     install"; then open Preferences → Updates: **both toggles must be ON**.
+  3. Toggle "Check for updates automatically" OFF and "Install updates
+     automatically" OFF → quit and relaunch → Preferences still shows both
+     OFF (Sparkle's behavior really changed and persisted). Toggle them back ON.
+  4. "Check for updates now" still triggers Sparkle's check (with 1.1.0 current,
+     it reports the app is up to date).
+- What was built:
 - What was built:
   - **Sparkle 2 via Swift Package Manager:** the Xcode project now references
     `https://github.com/sparkle-project/Sparkle` (resolved to 2.11.0, stays on

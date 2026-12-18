@@ -45,13 +45,16 @@ enum UpdateSettingsDefaults {
     static let automaticallyDownloadsUpdates = true
 }
 
-/// The "Updates" section of Preferences binds to this protocol: the two
-/// standard Sparkle toggles and a manual "check now". The real implementation
-/// wraps Sparkle's SPUUpdater (SparkleUpdater.swift); tests use a mock, so no
-/// update machinery runs inside the test suite. Main-actor isolated like the
-/// rest of the app's UI-facing objects.
+/// The testable contract of the Preferences "Updates" section: the two
+/// standard Sparkle toggles and a manual "check now". In the app, the section
+/// binds to a live pass-through of the shared SPUUpdater's real properties
+/// (`automaticallyChecksForUpdates`, `automaticallyDownloadsUpdates`,
+/// `checkForUpdates`), which Sparkle persists in its standard defaults; this
+/// protocol mirrors that surface so tests can use a mock and no update
+/// machinery runs inside the test suite. Main-actor isolated like the rest
+/// of the app's UI-facing objects.
 @MainActor
-protocol UpdateSettingsControlling: ObservableObject {
+protocol UpdateSettingsControlling {
     /// "Check for updates automatically" (Sparkle checks on its default schedule).
     var automaticallyChecksForUpdates: Bool { get set }
     /// "Install updates automatically" (download in the background, install on quit).
