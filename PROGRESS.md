@@ -17,9 +17,9 @@ owner has accepted it.
 | M6 | Polish: copy button, auto-select, swap, window position, error states | **Done — pending owner acceptance** |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
 | M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Done — pending owner acceptance** |
-| M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Open, not started** |
+| M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Done — pending owner acceptance** |
 
-Current milestone: **M8** (release versioning & update convenience) — done, pending owner acceptance. M9 follows after M8 is accepted.
+Current milestone: **M9** (automatic updates via Sparkle) — done, pending owner acceptance. M8 was accepted before M9 started.
 
 ## CI note (M7 timeframe)
 
@@ -35,7 +35,90 @@ Current milestone: **M8** (release versioning & update convenience) — done, pe
   Fixed in commit bd63e0a — workflow run green: BUILD SUCCEEDED, 121 tests,
   0 failures, TEST SUCCEEDED.
 
-## Current milestone: M8 — Release versioning & update convenience
+## Current milestone: M9 — Automatic updates via Sparkle
+
+- Status: done, pending owner acceptance. Released as **v1.1.0**.
+- What was built:
+  - **Sparkle 2 via Swift Package Manager:** the Xcode project now references
+    `https://github.com/sparkle-project/Sparkle` (resolved to 2.11.0, stays on
+    2.x) and links the `Sparkle` product into the app; `Sparkle.framework` is
+    embedded in the built app (runpath `@executable_path/../Frameworks` added
+    so the app finds it at launch — without it the binary crashed on start).
+  - **Update feed:** `SUFeedURL` in the app's Info.plist points at the
+    repo-hosted `appcast.xml` on the default branch
+    (`https://raw.githubusercontent.com/reneschiller/MacOStranslator/main/appcast.xml`),
+    a stable URL. Every release updates the committed `appcast.xml` and also
+    attaches it to its GitHub Release. The feed is generated with Sparkle's
+    `generate_appcast` tool during the release process; the v1.1.0 zip's
+    `sparkle:edSignature` was verified against `sign_update` output.
+  - **Update signing:** an EdDSA key pair was generated with Sparkle's
+    `generate_keys`. The PUBLIC key is embedded in the app
+    (`SUPublicEDKey` in `MacOSTranslator/Info.plist`). The PRIVATE key is
+    stored ONLY outside the repo — in the owner's macOS Keychain ("Private key
+    for signing Sparkle updates") plus a backup file at
+    `~/.sparkle/MacOStranslator/sparkle_private_key.txt` (mode 600) — and is
+    never committed (verified via git status). Losing it means updates can no
+    longer be signed; README documents this for the owner.
+  - **Preferences → Updates section:** "Check for updates automatically"
+    (default on), "Install updates automatically" (default on), and
+    "Check for updates now", bound to Sparkle's standard updater
+    (`SPUStandardUpdaterController`, created in the AppDelegate at launch and
+    kept alive). Sparkle shows its standard update dialog; Sparkle-installed
+    updates arrive without the browser quarantine, so no Gatekeeper warning.
+    The wiring sits behind a small `UpdateSettingsControlling` protocol
+    (Sparkle-free, compiled into the test target too) so tests use a mock.
+  - **App version 1.1.0:** `MARKETING_VERSION = 1.1.0`, `CURRENT_PROJECT_VERSION
+    = 2`; the menu bar menu bottom line now reads "MacOSTranslator 1.1.0". The
+    app target now uses a checked-in `MacOSTranslator/Info.plist`
+    (`GENERATE_INFOPLIST_FILE = NO`, `INFOPLIST_FILE` set) because the
+    generated-plist path did not pass through the custom `SUFeedURL` /
+    `SUPublicEDKey` keys in this Xcode.
+  - **Docs:** `CHANGELOG.md` 1.1.0 entry; README gained an "Automatic updates"
+    section, update troubleshooting entries, an `appcast.xml` mention, and an
+    owner-only section documenting where the private update key lives and why
+    a backup must be kept.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) both pass —
+  **133 tests green** (6 new M9 tests): feed URL shape (stable repo-hosted
+  appcast), EdDSA public-key/signature validity (32-byte key, 64-byte
+  signature), project wiring (Info.plist file used, SPM reference to the
+  official Sparkle repo, SUFeedURL/SUPublicEDKey present and matching the code
+  constants), the committed `appcast.xml` announcing version 1.1.0 with a valid
+  edSignature and a `/releases/download/v1.1.0/` enclosure, update-settings
+  defaults both on, and the mock-backed settings wiring (toggles write through,
+  "check now" reaches the updater). The M8 bundle-version test now expects
+  1.1.0. The built Release .app contains `Contents/Frameworks/Sparkle.framework`,
+  `SUFeedURL`/`SUPublicEDKey`/`CFBundleShortVersionString = 1.1.0` in its
+  Info.plist, launches and stays running (smoke-tested), and the release zip's
+  signature was verified with `sign_update`.
+- Known issues:
+  - Real update download/install against the live feed is not covered by
+    automated tests (accepted per SPEC.md section 10) — the owner checks it
+    by hand with the `v1.1.0` release.
+  - Sparkle-installed updates replace the app, so the Accessibility
+    permission may need re-granting afterwards (README troubleshooting covers
+    this); the same applies to Install-Update.command installs.
+  - Ad-hoc signing and the first-run Gatekeeper/quarantine notes from M8 still
+    apply to the first manual install.
+- Owner should check next (using the `v1.1.0` release asset
+  `MacOSTranslator-v1.1.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`) —
+     the app must start and the menu bar menu bottom line must read
+     **"MacOSTranslator 1.1.0"**.
+  2. Menu bar icon → **Preferences…** → new **Updates** section with
+     "Check for updates automatically" (on), "Install updates automatically"
+     (on), and "Check for updates now". Click "Check for updates now" → since
+     1.1.0 is the newest, Sparkle reports the app is up to date. Quit/relaunch
+     → the toggles are remembered.
+  3. On GitHub: release tagged **`v1.1.0`** with assets
+     `MacOSTranslator-v1.1.0.zip` and `appcast.xml`; the committed
+     `appcast.xml` on the main branch announces 1.1.0 with a signature; the
+     Actions workflow ran green on the push; `CHANGELOG.md` has the 1.1.0
+     entry.
+  4. (Later) when a newer release exists, the app should find and install it
+     automatically; if it does not, use the release zip's
+     `Install-Update.command` as the manual fallback.
+
+## Previous milestone: M8 — Release versioning & update convenience
 
 - Status: done, pending owner acceptance.
 - What was built:

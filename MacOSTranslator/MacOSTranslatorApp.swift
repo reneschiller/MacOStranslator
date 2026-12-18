@@ -93,6 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         setupGlobalShortcut()
         setupAlwaysOnTop()
+        // M9: start Sparkle automatic updates (feed URL and public key come
+        // from the Info.plist SUFeedURL / SUPublicEDKey entries).
+        SparkleUpdateController.shared = SparkleUpdateController()
     }
 
     // MARK: - M7: always-on-top (floating window)

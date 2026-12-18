@@ -1650,11 +1650,11 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.0.0) as the app,
-        // so its generated Info.plist carries CFBundleShortVersionString = 1.0.0.
+        // The test target is built with the same MARKETING_VERSION (1.1.0) as the app,
+        // so its generated Info.plist carries CFBundleShortVersionString = 1.1.0.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.0.0")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.0.0")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.1.0")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.1.0")
     }
 
     // MARK: - M8: Install-Update.command script
@@ -1736,6 +1736,106 @@ final class MacOSTranslatorTests: XCTestCase {
         // The script reports its steps, including the Accessibility permission check.
         XCTAssertTrue(result.output.contains("Quarantine attribute removed"))
         XCTAssertTrue(result.output.contains("Accessibility permission"))
+    }
+
+    // MARK: - M9: automatic updates (Sparkle)
+
+    /// Stand-in for the Sparkle-backed settings (M9): records what the
+    /// Preferences "Updates" section would do, without touching Sparkle.
+    @MainActor
+    final class MockUpdateSettings: UpdateSettingsControlling {
+        @Published var automaticallyChecksForUpdates = UpdateSettingsDefaults.automaticallyChecksForUpdates
+        @Published var automaticallyDownloadsUpdates = UpdateSettingsDefaults.automaticallyDownloadsUpdates
+        private(set) var checkNowCalls = 0
+        func checkForUpdatesNow() { checkNowCalls += 1 }
+    }
+
+    func testUpdateFeedURLIsAStableRepoHostedAppcast() {
+        XCTAssertTrue(UpdateFeed.urlString.hasPrefix("https://raw.githubusercontent.com/reneschiller/MacOStranslator/main/"),
+                      "The feed must be a repo-hosted file on the default branch so the URL is stable")
+        XCTAssertTrue(UpdateFeed.urlString.hasSuffix("/appcast.xml"), "The feed file must be appcast.xml")
+        XCTAssertEqual(UpdateFeed.url, URL(string: UpdateFeed.urlString))
+    }
+
+    func testEmbeddedPublicKeyIsAValidEdDSAPublicKey() {
+        XCTAssertTrue(UpdateSigning.isValidPublicKey(UpdateSigning.publicEDKey),
+                      "SUPublicEDKey must be the base64 of a 32-byte Ed25519 public key")
+        XCTAssertFalse(UpdateSigning.isValidPublicKey("not-base64!!"))
+        XCTAssertFalse(UpdateSigning.isValidPublicKey(Data(repeating: 0, count: 31).base64EncodedString()),
+                       "A 31-byte key is not a valid Ed25519 public key")
+        // A Sparkle EdDSA signature is 64 bytes.
+        XCTAssertTrue(UpdateSigning.isValidSignature(Data(repeating: 1, count: 64).base64EncodedString()))
+        XCTAssertFalse(UpdateSigning.isValidSignature(Data(repeating: 1, count: 32).base64EncodedString()))
+    }
+
+    /// The app's Info.plist must carry the Sparkle settings (SUFeedURL,
+    /// SUPublicEDKey); verify the checked-in Info.plist against the code
+    /// constants, and that the Xcode project actually uses that file.
+    func testProjectEmbedsSparkleFeedURLAndPublicKey() throws {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // MacOSTranslatorTests/
+            .deletingLastPathComponent() // repo root
+        let pbxproj = repoRoot.appendingPathComponent("MacOSTranslator.xcodeproj/project.pbxproj")
+        let projectText = try String(contentsOf: pbxproj, encoding: .utf8)
+        XCTAssertTrue(projectText.contains("INFOPLIST_FILE = MacOSTranslator/Info.plist"),
+                      "The app target must use the checked-in MacOSTranslator/Info.plist")
+        XCTAssertTrue(projectText.contains("XCRemoteSwiftPackageReference"),
+                      "Sparkle must be integrated via Swift Package Manager")
+        XCTAssertTrue(projectText.contains("https://github.com/sparkle-project/Sparkle"),
+                      "The Sparkle package must come from the official sparkle-project repository")
+
+        let infoPlist = repoRoot.appendingPathComponent("MacOSTranslator/Info.plist")
+        let plistText = try String(contentsOf: infoPlist, encoding: .utf8)
+        XCTAssertTrue(plistText.contains("<key>SUFeedURL</key>\n\t<string>\(UpdateFeed.urlString)</string>"),
+                      "Info.plist must set SUFeedURL to the feed URL")
+        XCTAssertTrue(plistText.contains("<key>SUPublicEDKey</key>\n\t<string>\(UpdateSigning.publicEDKey)</string>"),
+                      "Info.plist must set SUPublicEDKey to the EdDSA public key")
+    }
+
+    /// The repo-hosted appcast (the URL in SUFeedURL) must exist, describe the
+    /// current version, and carry a valid EdDSA signature.
+    func testAppcastDescribesTheCurrentVersionWithAValidSignature() throws {
+        let appcast = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("appcast.xml")
+        let text = try String(contentsOf: appcast, encoding: .utf8)
+        let version = AppVersion.versionString(in: Bundle(for: MacOSTranslatorTests.self))
+        XCTAssertTrue(text.contains("<sparkle:shortVersionString>\(version)</sparkle:shortVersionString>"),
+                      "appcast.xml must announce the current app version (\(version))")
+        XCTAssertTrue(text.contains("/releases/download/v\(version)/"),
+                      "The enclosure must point at the GitHub Release asset of tag v\(version)")
+        guard let sig = text.range(of: "sparkle:edSignature=\"").flatMap({ start -> String? in
+            let rest = text.suffix(from: text.index(start.lowerBound, offsetBy: "sparkle:edSignature=\"".count))
+            return rest.prefix(while: { $0 != "\"" }).description
+        }) else {
+            return XCTFail("appcast.xml must carry a sparkle:edSignature attribute")
+        }
+        XCTAssertTrue(UpdateSigning.isValidSignature(sig),
+                      "The edSignature must be a base64-encoded 64-byte EdDSA signature")
+    }
+
+    @MainActor
+    func testUpdateSettingsDefaultsAreOn() {
+        XCTAssertTrue(UpdateSettingsDefaults.automaticallyChecksForUpdates,
+                      "\"Check for updates automatically\" must default to on")
+        XCTAssertTrue(UpdateSettingsDefaults.automaticallyDownloadsUpdates,
+                      "\"Install updates automatically\" must default to on")
+    }
+
+    @MainActor
+    func testUpdateSettingsWiringRoundTripsThroughTheProtocol() {
+        // The same protocol the Preferences "Updates" section binds to.
+        let settings = MockUpdateSettings()
+        XCTAssertTrue(settings.automaticallyChecksForUpdates, "Mock starts at the spec default (on)")
+        XCTAssertTrue(settings.automaticallyDownloadsUpdates)
+        settings.automaticallyChecksForUpdates = false
+        settings.automaticallyDownloadsUpdates = false
+        XCTAssertFalse(settings.automaticallyChecksForUpdates, "The toggle must write through")
+        XCTAssertFalse(settings.automaticallyDownloadsUpdates)
+        settings.checkForUpdatesNow()
+        settings.checkForUpdatesNow()
+        XCTAssertEqual(settings.checkNowCalls, 2, "\"Check for updates now\" must reach the updater each time")
     }
 
 }

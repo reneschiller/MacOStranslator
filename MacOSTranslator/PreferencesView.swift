@@ -88,6 +88,10 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            // M9: automatic updates via Sparkle (standard options).
+            if let updateSettings = SparkleUpdateController.shared?.settings {
+                UpdatesSection(settings: updateSettings)
+            }
             Section("General") {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
                 Text("Starts MacOSTranslator automatically when you log in, so the global shortcut is always available.")
@@ -127,6 +131,28 @@ struct PreferencesView: View {
                     pendingDestructiveChord = nil
                 }
             )
+        }
+    }
+}
+
+/// M9: the "Updates" section of Preferences, bound to Sparkle's standard
+/// options: automatic checks (on by default), automatic installs (on by
+/// default), and a manual "Check for updates now". Sparkle shows its standard
+/// update dialog when an update is found; Sparkle-installed updates arrive
+/// without the browser quarantine, so they install without Gatekeeper warnings.
+private struct UpdatesSection: View {
+    @ObservedObject var settings: SparkleUpdateSettings
+
+    var body: some View {
+        Section("Updates") {
+            Toggle("Check for updates automatically", isOn: $settings.automaticallyChecksForUpdates)
+            Toggle("Install updates automatically", isOn: $settings.automaticallyDownloadsUpdates)
+            Button("Check for updates now") {
+                settings.checkForUpdatesNow()
+            }
+            Text("New versions of MacOSTranslator are downloaded and installed automatically. The first install still uses Install-Update.command from the release zip.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -29,9 +29,32 @@ macOS security ("quarantine") flag so the app opens without a warning,
 replaces any older version in `/Applications`, checks that the Accessibility
 permission is still granted, and starts the new version.
 
-**To update later:** download the new release zip, unzip it, and run its
-`Install-Update.command` from Terminal again — the same steps, it replaces
-the old version automatically.
+**To update later:** from version 1.1.0 on you normally do not need this —
+the app updates itself automatically (see "Automatic updates" below). Keep
+using `Install-Update.command` for the very first install and as a manual
+fallback whenever an automatic update does not work: download the new release
+zip, unzip it, and run its `Install-Update.command` from Terminal again —
+the same steps, it replaces the old version automatically.
+
+---
+
+## Automatic updates (from version 1.1.0)
+
+The app checks for new versions on its own and installs them for you:
+
+- Open **Preferences…** (menu bar icon → Preferences…) and look at the
+  **Updates** section:
+  - **Check for updates automatically** (on by default) — the app checks
+    on a regular schedule.
+  - **Install updates automatically** (on by default) — a found update is
+    downloaded in the background and installed when you quit the app.
+  - **Check for updates now** — checks immediately and shows a dialog when
+    a new version is available.
+- When an update is installed this way, it comes **without** the browser
+  download warning, so it installs without any Gatekeeper prompt.
+- The list of available versions is published as a signed file
+  (`appcast.xml`) in this repository and attached to every GitHub Release.
+  Only updates signed with the owner's private update key are accepted.
 
 ---
 
@@ -50,6 +73,8 @@ the old version automatically.
 - Extras: Copy button, translation history (last 20, stored only on your
   Mac), always-on-top window option, adjustable text size, and a window
   that remembers its position.
+- Automatic updates: the app finds and installs new versions by itself
+  (Preferences → Updates), no download or script needed (from 1.1.0).
 - Fully offline once the language models are on your Mac (see "First launch"
   below).
 
@@ -68,8 +93,9 @@ the old version automatically.
 ## Where things live
 
 - **This README** — how to install, update, and troubleshoot.
-- **[Releases](https://github.com/reneschiller/MacOStranslator/releases)** — every version as a downloadable zip (app + Install-Update.command + README).
+- **[Releases](https://github.com/reneschiller/MacOStranslator/releases)** — every version as a downloadable zip (app + Install-Update.command + README) plus the signed `appcast.xml` update feed.
 - **[CHANGELOG.md](CHANGELOG.md)** — what changed in each version.
+- **`appcast.xml`** — the signed update feed the app reads for automatic updates.
 - **[SPEC.md](SPEC.md)** — the full product specification (what the app is
   supposed to do, milestone by milestone).
 - **[PROGRESS.md](PROGRESS.md)** — which milestone is done, known issues, and
@@ -101,6 +127,15 @@ the old version automatically.
 - **The app does not start at all:** make sure you ran
   `Install-Update.command` (not just unzipped), and that the app is in
   `/Applications`. If needed, right-click the app → **Open** → **Open** once.
+- **An update was found but will not install / the app says it is up to date
+  but a newer release exists on GitHub:** use the manual fallback: download
+  the new release zip, unzip it, and run its `Install-Update.command` from
+  Terminal. Afterwards the app is on the new version and automatic updates work
+  again.
+- **After any update (automatic or via the script), the shortcut
+  (double Cmd+C) does nothing:** replacing the app can drop its Accessibility
+  permission. Re-add MacOSTranslator in **System Settings › Privacy &
+  Security › Accessibility**.
 - **Manual fallback:** if the script cannot run for some reason, you can do
   its steps by hand: unzip the release, drag `MacOSTranslator.app` into
   `/Applications` (replacing the old one), open Terminal in the unzipped
@@ -117,5 +152,25 @@ Releases are tagged semantically: **`vMAJOR.MINOR.PATCH`** — for example
 - **MAJOR** (first number): big, breaking changes.
 
 The tag on GitHub always matches the version shown at the bottom of the
-app's menu bar menu (e.g. "MacOSTranslator 1.0.0"), and every version gets a
+app's menu bar menu (e.g. "MacOSTranslator 1.1.0"), and every version gets a
 line in [CHANGELOG.md](CHANGELOG.md).
+
+---
+
+## For the owner: the update signing key (keep this safe)
+
+Automatic updates are only accepted because each release is **signed** with a
+private key that lives **only on your Mac — never in this repository**:
+
+- In your **macOS Keychain** (login keychain), as the item
+  "Private key for signing Sparkle updates".
+- As a backup copy in the file
+  `~/.sparkle/MacOStranslator/sparkle_private_key.txt` (readable only by
+  your user account). Keep another copy somewhere safe off this Mac too.
+
+The matching **public** key is embedded in the app (`SUPublicEDKey` in
+`MacOSTranslator/Info.plist`). Never commit the private key to the repo. If
+the private key is ever lost, new releases can no longer be signed and
+automatic updates stop working — in that case a new key pair must be
+generated and embedded in the next release, and `appcast.xml` must be signed
+with the new key.

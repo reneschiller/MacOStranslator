@@ -38,3 +38,22 @@ First official release. Summarizes the completed milestones M1–M8:
   the quarantine attribute, installs to /Applications, checks the
   Accessibility permission, and launches the new version); and a
   non-technical `README.md` with install/update instructions (M8).
+
+## [1.1.0] — 2026-12-18
+
+### Added
+- **Automatic updates via the Sparkle framework (M9).** The app now checks
+  for new versions on its own and installs them: Preferences gained an
+  **Updates** section with "Check for updates automatically" (on by
+  default), "Install updates automatically" (on by default), and a
+  "Check for updates now" button. Sparkle shows its standard update dialog
+  when a new version is found; updates installed this way arrive without the
+  browser download warning, so they install without Gatekeeper prompts.
+- Every release publishes a **signed update feed (`appcast.xml`)** — both
+  committed in the repo (stable URL the app reads) and attached to the
+  GitHub Release. Updates are signed with an EdDSA key pair: the public key
+  is embedded in the app, the private key is stored only outside the repo
+  (the owner's macOS Keychain plus a local backup file) and is never
+  committed.
+- `Install-Update.command` remains the documented way to install the very
+  first version and the manual fallback if automatic updates ever fail.
