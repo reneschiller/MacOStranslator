@@ -17,6 +17,17 @@ owner has accepted it.
 | M6 | Polish: copy button, auto-select, swap, window position, error states | **Done — pending owner acceptance** |
 | M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
 
+## CI note (M7 timeframe)
+
+- The "Build and Test" workflow was red on every commit from M2 onward. Cause:
+  the GitHub `macos-15` runner builds with **Xcode 16.4**, whose SDK only has
+  `TranslationSession(configuration:)` and no titled `alert(_:item:…)` overload,
+  while the local Xcode 27 SDK only has `init(installedSource:target:)`. Fixed
+  by conditional compilation (`#if compiler(>=6.2)`) for the session
+  initializer and by switching the cut-chord warning to the universally available
+  `alert(isPresented:)` + `Alert(...)` form. No behavior change. See commit
+  "CI fix: compile under the runner's Xcode 16.4 SDK…".
+
 ## Current milestone: M7 — Should-haves (always-on-top, history)
 
 - Status: done; owner acceptance items fixed (see below), pending owner

@@ -8,6 +8,8 @@ struct PreferencesView: View {
     @StateObject private var recorder = ShortcutRecorder()
     /// A recorded chord awaiting confirmation because it is destructive (Cmd+X).
     @State private var pendingDestructiveChord: ShortcutChord?
+    /// Shows the cut-chord warning alert (isPresented form works on every SDK).
+    @State private var showDestructiveChordWarning = false
 
     var body: some View {
         // M6 acceptance: the page scrolls when the window is small and the
@@ -57,6 +59,7 @@ struct PreferencesView: View {
                                 if chord.isDestructive {
                                     // Warn before saving a cut-based chord (Cmd+X).
                                     pendingDestructiveChord = chord
+                                    showDestructiveChordWarning = true
                                 } else {
                                     preferences.triggerChord = chord
                                 }
@@ -107,16 +110,23 @@ struct PreferencesView: View {
         .formStyle(.grouped)
         .frame(minWidth: 420, idealWidth: 480, maxWidth: .infinity,
                minHeight: 300, idealHeight: 460, maxHeight: .infinity)
-        .alert("Use a cut shortcut?", item: $pendingDestructiveChord) { chord in
-            Button("Save \(chord.displayString)") {
-                preferences.triggerChord = chord
-                pendingDestructiveChord = nil
-            }
-            Button("Cancel", role: .cancel) {
-                pendingDestructiveChord = nil
-            }
-        } message: { chord in
-            Text("With \(chord.displayString) as the trigger, the first press cuts the selected text out of the other app and moves it into the translator.")
+        // The isPresented+Alert form compiles on every SwiftUI version (the
+        // titled `_:item:actions:message:` overload is not available in older
+        // SDKs such as the CI runner's Xcode 16.4).
+        .alert(isPresented: $showDestructiveChordWarning) {
+            Alert(
+                title: Text("Use a cut shortcut?"),
+                message: Text("With \(pendingDestructiveChord?.displayString ?? "") as the trigger, the first press cuts the selected text out of the other app and moves it into the translator."),
+                primaryButton: .default(Text("Save \(pendingDestructiveChord?.displayString ?? "")")) {
+                    if let chord = pendingDestructiveChord {
+                        preferences.triggerChord = chord
+                    }
+                    pendingDestructiveChord = nil
+                },
+                secondaryButton: .cancel {
+                    pendingDestructiveChord = nil
+                }
+            )
         }
     }
 }
