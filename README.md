@@ -13,22 +13,25 @@ nothing is sent anywhere.
 >
 > 1. Download the release zip from the [Releases](https://github.com/reneschiller/MacOStranslator/releases) page (e.g. `MacOSTranslator-v1.0.0.zip`).
 > 2. Unzip it. You get three things: `MacOSTranslator.app`, `Install-Update.command`, and this `README.md`.
-> 3. **Double-click `Install-Update.command`** (macOS opens it in Terminal).
+> 3. **Open Terminal first** (Applications → Utilities → Terminal), then run the installer from there: type `bash ` (with a trailing space), **drag `Install-Update.command` from the unzipped folder into the Terminal window** — its path appears automatically — and press **Return**.
 > 4. Follow the messages in the Terminal window. When it says "Done", the new version is installed in `/Applications` and launched.
 >
-> **Note:** on the very first run, macOS may show its security warning for the
-> script itself. The reliable fix is Terminal: type `bash `, drag
-> `Install-Update.command` into the Terminal window, press Return (details
-> in Troubleshooting below). From then on the script opens normally.
+> **Why Terminal instead of a double-click on the script?** Files downloaded
+> from the internet are marked as "quarantined" by macOS, and a double-click can
+> be blocked with a security warning that offers no way around it. Running
+> the script from Terminal (`bash …`) is not affected by this. Optionally,
+> afterwards run `xattr -dr com.apple.quarantine .` in the unzipped folder once,
+> so that plain double-clicking the script works from then on (see
+> Troubleshooting below).
 
 The script does everything for you: it unpacks the app, removes the
 macOS security ("quarantine") flag so the app opens without a warning,
 replaces any older version in `/Applications`, checks that the Accessibility
 permission is still granted, and starts the new version.
 
-**To update later:** download the new release zip, unzip it, and double-click
-its `Install-Update.command` again — the same steps, it replaces the old
-version automatically.
+**To update later:** download the new release zip, unzip it, and run its
+`Install-Update.command` from Terminal again — the same steps, it replaces
+the old version automatically.
 
 ---
 
@@ -74,20 +77,16 @@ version automatically.
 
 ## Troubleshooting
 
-- **The "Install-Update.command" itself shows the malware/security warning on
-  the very first run:** the script was downloaded from the internet, so macOS
-  marks it as quarantined — and a script cannot remove its own mark before it
-  runs. On recent macOS versions the right-click dialog may not even offer an
-  "Open Anyway" button for scripts. The reliable way is Terminal:
-  1. Open Terminal (Applications → Utilities → Terminal).
-  2. Type `bash ` (with a trailing space), then **drag `Install-Update.command`
-     from the unzipped folder into the Terminal window** — its path appears
-     automatically — and press Return. The script runs immediately, no warning.
-  3. So that plain double-clicking works from then on, afterwards run once in
-     the unzipped folder: `xattr -dr com.apple.quarantine .`
-  (Right-click → Open → "Open Anyway" also works on macOS versions that offer
-  the button.) The script itself removes the flag from the app, so the app
-  never shows the warning.
+- **The "Install-Update.command" itself shows the malware/security warning:**
+  the script was downloaded from the internet, so macOS marks it as
+  "quarantined" — and a script cannot remove its own mark before it runs. On
+  recent macOS versions the double-click/right-click dialog may not even offer
+  an "Open Anyway" button for scripts. That is why **STEP 1 above runs the
+  script from Terminal** (`bash ` + drag the file into the Terminal window +
+  Return), which is not affected by the quarantine. Optionally, run
+  `xattr -dr com.apple.quarantine .` in the unzipped folder once, so plain
+  double-clicking the script works from then on. The script itself removes
+  the flag from the app, so the app never shows the warning.
 - **"MacOSTranslator is damaged and can't be opened" / security warning on
   first launch:** this is macOS Gatekeeper blocking apps from unidentified
   developers. `Install-Update.command` removes this block automatically
