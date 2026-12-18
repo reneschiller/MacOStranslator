@@ -18,8 +18,9 @@ owner has accepted it.
 | M7 | Should-haves: always-on-top, history, recordable shortcut | **Done — pending owner acceptance** |
 | M8 | Release versioning & update convenience: app version 1.0.0, semantic tags (v1.0.0+), CHANGELOG.md, Install-Update.command in every release zip, README.md | **Done — pending owner acceptance** |
 | M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Done — pending owner acceptance** |
+| M10 | Version display everywhere: menu bar menu and translator window title show "version (build N)"; Preferences → Updates shows current version and newest available version | **Next — open, not started** |
 
-Current milestone: **M9** (automatic updates via Sparkle) — done, pending owner acceptance. M8 was accepted before M9 started. **M9 owner-reported bug fixed within M9** (see below); version stays 1.1.0 and the v1.1.0 release assets were replaced/re-signed.
+Current milestone: **M10** (version display everywhere incl. build number) — open, not started. M9 was accepted before M10 started; the M9 owner-reported bug was fixed within M9 (version stays 1.1.0, v1.1.0 assets replaced/re-signed).
 
 ## CI note (M7 timeframe)
 
