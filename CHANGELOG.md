@@ -68,3 +68,13 @@ First official release. Summarizes the completed milestones M1–M8:
 - Released as a re-release under the same tag `v1.1.0` with the next unique
   build number (3); the release zip and `appcast.xml` were replaced and
   re-signed.
+
+## [1.1.1] — 2026-12-18
+
+### Fixed
+- **Bug fix (issue #1):** when all text is removed from the source box
+  (select all + delete), the translation box is now cleared immediately
+  instead of still showing the previous translation. A pending automatic
+  translation is cancelled when the source is emptied, and typing new text
+  afterwards translates normally. Released as a PATCH bump (1.1.1,
+  build 4) with a refreshed signed `appcast.xml` and release zip.

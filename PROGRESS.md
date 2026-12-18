@@ -22,6 +22,41 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
+## Current issue: #1 — Bug: translated text remains after the source text is cleared
+
+- Status: implemented and released as **v1.1.1 (build 4)** — PATCH bump per
+  SPEC.md section 16 (bug issue).
+- What changed: in the translator window, deleting all text from the source
+  box now clears the translation box **immediately** (previously the last
+  translation stayed visible until new text was typed). A pending automatic
+  translation is cancelled when the source is emptied, and typing new text
+  afterwards translates normally. The Clear button behaves as before.
+- Code: one guard in `TranslatorViewModel.scheduleAutoTranslate()` — an empty
+  source now cancels the pending auto-translate and clears the translation,
+  detected language, and error state. 3 new unit tests cover it.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) pass —
+  **148 tests green** (3 new issue-#1 tests: immediate clear on empty source,
+  normal translation after re-typing, pending auto-translate cancelled on
+  emptying; the bundle-version test updated to 1.1.1 / build 4). The committed
+  `appcast.xml` announces 1.1.1 (build 4) with a valid EdDSA signature
+  (verified cryptographically against the `SUPublicEDKey` embedded in the
+  app; the derived public key matches).
+- Release: GitHub Release **v1.1.1** with assets `MacOSTranslator-v1.1.1.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`;
+  `CHANGELOG.md` 1.1.1 entry added; Actions workflow green on the push.
+- Owner should check next (using the `v1.1.1` release asset
+  `MacOSTranslator-v1.1.1.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Open the translator, type some text, wait for the translation, then
+     select all text in the source box and delete it → the right box must be
+     **empty immediately** (this is the bug fix).
+  3. Type new text afterwards → it translates normally.
+  4. Menu bar menu bottom line and window title bar read
+     **"MacOSTranslator 1.1.1 (build 4)"**.
+  5. On GitHub: release **`v1.1.1`** exists with the zip and `appcast.xml`
+     assets; the Actions workflow ran green; `CHANGELOG.md` has the 1.1.1
+     line.
+
 ## CI note (M7 timeframe)
 
 - The "Build and Test" workflow was red on every commit from M2 onward. Cause:

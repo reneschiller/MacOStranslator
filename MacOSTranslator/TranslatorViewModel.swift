@@ -237,8 +237,17 @@ final class TranslatorViewModel: ObservableObject {
     }
 
     /// Translates automatically once the user has stopped typing for a moment.
+    /// When the source becomes empty, the destination is cleared immediately
+    /// (issue #1) and any pending auto-translate is cancelled.
     private func scheduleAutoTranslate() {
-        guard !sourceText.isEmpty else { return }
+        guard !sourceText.isEmpty else {
+            debouncer.cancel()
+            translation = ""
+            detectedLanguage = nil
+            errorMessage = nil
+            errorState = nil
+            return
+        }
         debouncer.schedule { [weak self] in
             Task { await self?.translateNow() }
         }

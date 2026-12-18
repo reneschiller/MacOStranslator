@@ -1642,6 +1642,59 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(mock.calls.count, 0, "A pending auto-translate must be cancelled by Clear")
     }
 
+    // MARK: - Issue #1: emptying the source clears the destination
+
+    @MainActor
+    func testEmptyingTheSourceClearsTheTranslationImmediately() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.translation, "Hallo Welt")
+
+        viewModel.sourceText = "" // select all + delete
+        XCTAssertEqual(viewModel.translation, "",
+                       "An empty source must clear the destination immediately (issue #1)")
+        XCTAssertNil(viewModel.detectedLanguage)
+        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertNil(viewModel.errorState)
+    }
+
+    @MainActor
+    func testTypingNewTextAfterEmptyingTheSourceStillTranslates() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        viewModel.sourceText = ""
+        XCTAssertEqual(viewModel.translation, "")
+
+        mock.result = "Bonjour le monde"
+        viewModel.sourceText = "Hello again"
+        await viewModel.translateNow()
+        XCTAssertEqual(viewModel.translation, "Bonjour le monde",
+                       "Typing new source text after clearing must translate normally (issue #1)")
+    }
+
+    @MainActor
+    func testEmptyingTheSourceCancelsAPendingAutoTranslate() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        // Long debounce: the auto-translate is still pending when the text is deleted.
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(),
+                                            debouncer: Debouncer(delay: 0.3))
+        viewModel.sourceText = "Hello world" // schedules a debounced translation
+        viewModel.sourceText = ""             // deleted before the debounce fires
+        XCTAssertEqual(viewModel.translation, "")
+        try? await Task.sleep(nanoseconds: 500_000_000) // longer than the debounce
+        XCTAssertEqual(mock.calls.count, 0,
+                       "A pending auto-translate must be cancelled when the source is emptied (issue #1)")
+    }
+
     // MARK: - M8/M10: release versioning (menu bar version line)
 
     func testAppVersionMenuTitleFormatsTheVersion() {
@@ -1650,14 +1703,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.1.0) and
-        // CURRENT_PROJECT_VERSION (3) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.1.0 and CFBundleVersion = 3.
+        // The test target is built with the same MARKETING_VERSION (1.1.1) and
+        // CURRENT_PROJECT_VERSION (4) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.1.1 and CFBundleVersion = 4.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.1.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "3")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.1.0 (build 3)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.1.0 (build 3)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.1.1")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "4")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.1.1 (build 4)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.1.1 (build 4)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
