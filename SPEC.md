@@ -251,3 +251,42 @@ non-technical language. Never change anything outside the current
 milestone. If the spec is unclear or you are blocked, stop and ask me
 instead of guessing. Do not start the next milestone.
 ```
+
+## 16. Issue-based workflow (after the milestone phase)
+
+**Status:** the milestone phase is complete (M1–M10 done; the app is released with semantic versioning, Sparkle automatic updates with a signed appcast, CHANGELOG.md, README.md, and Install-Update.command). All ongoing work is now organized as **GitHub Issues** in this repo.
+
+### Backlog rules
+
+- Every improvement, extension, or bug becomes **one GitHub Issue** (English, plain language, understandable without programming knowledge).
+- An issue states: **what** should change, **why**, and **acceptance criteria as a checklist** (what the owner will verify by hand).
+- **Size rule:** one issue = one fresh agent session. If an issue is too large, split it into two issues before implementation.
+- **Bug issues** are titled "Bug: ..." and include steps to reproduce plus expected vs. actual behavior.
+- The **owner** creates and prioritizes issues; the agent never invents issues on its own.
+
+### Versioning per issue
+
+- Bugfix issue → **PATCH** bump (1.0.x); feature or improvement issue → **MINOR** bump (1.x.0); breaking changes only with an explicit owner decision → **MAJOR** bump.
+- App version (`MARKETING_VERSION`), GitHub release tag, appcast entry, and CHANGELOG line must always match.
+
+### Standard prompt for every implementation session
+
+```text
+Read SPEC.md and PROGRESS.md, then read GitHub issue #N.
+Implement exactly this issue and nothing else, following the
+issue-based workflow in the spec: bump the version as
+appropriate, build with xcodebuild and run the full test
+suite, refresh the signed appcast for the release, commit and
+push until CI is green, attach the release zip (app +
+Install-Update.command + README.md) to the GitHub Release
+tagged v<version> with plain-language notes, add the
+CHANGELOG.md line, update PROGRESS.md, and update SPEC.md if
+the issue changes documented behavior. Explain every change
+in plain, non-technical language. Never change anything
+outside this issue. If anything is unclear or you are blocked,
+stop and ask me instead of guessing. I am not a programmer.
+```
+
+### Owner acceptance
+
+After each release the owner verifies the issue's acceptance criteria by hand on their Mac, then closes the issue. An issue is only done when its checklist is fully ticked and the release is accepted.

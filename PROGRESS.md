@@ -20,7 +20,7 @@ owner has accepted it.
 | M9 | Automatic updates via the Sparkle framework: SPM integration, signed appcast feed, EdDSA key pair (private key never in repo), Preferences "Updates" section; released as v1.1.0 | **Done — pending owner acceptance** |
 | M10 | Version display everywhere: menu bar menu and translator window title show "version (build N)"; Preferences → Updates shows current version and newest available version | **Done — pending owner acceptance** |
 
-Current milestone: **M10** (version display everywhere incl. build number) — done, pending owner acceptance. Released as **v1.1.0, build 3** (re-release under the same version tag with the next unique build number, per SPEC.md section 13; the v1.1.0 release assets were replaced and re-signed). M9 was accepted before M10 started; the M9 owner-reported bug was fixed within M9 (version stays 1.1.0).
+**Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
 ## CI note (M7 timeframe)
 
