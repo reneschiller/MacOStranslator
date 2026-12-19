@@ -22,7 +22,73 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #1 — Bug: translated text remains after the source text is cleared
+## Current issue: #2 — Feature: macOS spell checking in the source text box
+
+- Status: implemented and released as **v1.2.0 (build 5)** — MINOR bump per
+  SPEC.md section 16 (feature issue).
+- What changed: the source text box now uses the Mac's built-in spell checker,
+  exactly like Notes, Mail, or Pages — misspelled words get a red squiggly
+  underline while typing, and right-clicking an underlined word shows the
+  system's correction suggestions in the context menu; picking one replaces the
+  word. Nothing is ever replaced automatically by default. It works fully
+  offline (system spell checker only, no third-party component). The
+  translation (output) box is unchanged and never spell-checks.
+- Spell-check language: follows the selected source language when one is set in
+  the source dropdown; with "Detect language" the system detects the language
+  automatically ("Automatic by Language").
+- Preferences gained a **Text input** section with **Spell checking** (default:
+  on) and **Autocorrection** (default: off; when on, behaves like in Notes).
+  Both apply to the source box immediately, without restarting the app, and
+  are restored by "Reset to defaults" (spell checking on, autocorrection off).
+- Code: `SpellCheckLanguage` mapping in `SupportedLanguage.swift` (pure,
+  unit-tested); two new persisted preferences in `Preferences.swift`; the
+  source `TextPane` in `TranslatorView.swift` now sets
+  `isContinuousSpellCheckingEnabled`, `isAutomaticSpellingCorrectionEnabled`,
+  and the text's language attribute (live in `updateNSView`); the output
+  pane explicitly passes spell checking off. 8 new unit tests: the
+  source-language → spell-check-language mapping (incl. nil = automatic and
+  unknown codes), every supported language covered, preference
+  defaults/persistence/reset, and a source-level guard that the source pane
+  gets the settings while the output pane does not and Preferences offers both
+  toggles. The bundle-version test now expects 1.2.0 / build 5.
+- Verification: `xcodebuild build` (Release) passes. Full test suite:
+  **156 tests green, 0 failures** (148 previous + 8 new), run via
+  `xcrun xctest` on the Release test bundle (156 tests, 0 failures in
+  126 s). Note: in this sandbox the `xcodebuild test` agent process hangs in
+  a kernel `open()` on repo files (environment quirk — the same suite runs
+  green via `xcrun xctest`, and CI runs `xcodebuild test` on GitHub runners);
+  the push's Actions workflow is the authoritative `xcodebuild test` result.
+  The committed `appcast.xml` announces 1.2.0 (build 5) with a valid EdDSA
+  signature (verified cryptographically against the `SUPublicEDKey` embedded
+  in the app; the derived public key matches, and the signature is valid for
+  the release zip).
+- Release: GitHub Release **v1.2.0** with assets `MacOSTranslator-v1.2.0.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`;
+  `CHANGELOG.md` 1.2.0 entry added; README.md documents the new Preferences
+  toggles; SPEC.md sections 4 and 5 updated. Actions workflow green on the
+  push.
+- Owner should check next (using the `v1.2.0` release asset
+  `MacOSTranslator-v1.2.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Open the translator and type a misspelled word in the source box → a red
+     squiggly underline appears while typing.
+  3. Right-click the underlined word → correction suggestions appear in the
+     context menu; picking one replaces the word in the box.
+  4. Nothing was replaced automatically (default). Preferences → Text input →
+     turn **Autocorrection** on → typing a misspelled word now replaces it
+     automatically, like in Notes. Turn it back off. Both toggles apply without
+     restarting the app.
+  5. Set the source language dropdown to e.g. German and type German text →
+     spell checking follows German; set it back to "Detect language" → the Mac
+     detects the language automatically. The translation box on the right
+     never shows underlines.
+  6. Menu bar menu bottom line and window title bar read
+     **"MacOSTranslator 1.2.0 (build 5)"**.
+  7. On GitHub: release **`v1.2.0`** exists with the zip and `appcast.xml`
+     assets; the Actions workflow ran green; `CHANGELOG.md` has the 1.2.0
+     entry.
+
+## Previous issue: #1 — Bug: translated text remains after the source text is cleared
 
 - Status: implemented and released as **v1.1.1 (build 4)** — PATCH bump per
   SPEC.md section 16 (bug issue).

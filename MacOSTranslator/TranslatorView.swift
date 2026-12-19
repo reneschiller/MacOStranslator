@@ -100,7 +100,10 @@ struct TranslatorView: View {
                                  isEditable: true,
                                  isError: false,
                                  selectAllSignal: .constant(0),
-                                 fontSize: paneFontSize)
+                                 fontSize: paneFontSize,
+                                 isSpellCheckingEnabled: preferences.spellCheckingEnabled,
+                                 isAutocorrectionEnabled: preferences.autocorrectionEnabled,
+                                 spellCheckLanguage: SpellCheckLanguage.forSource(viewModel.sourceLanguage))
                         if viewModel.sourceText.isEmpty {
                             Text("Type or paste text to translate…")
                                 .font(.system(size: paneFontSize))
@@ -160,11 +163,16 @@ struct TranslatorView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                             )
+                        // Issue #2: the translation (output) box stays without
+                        // spell checking.
                         TextPane(text: .constant(output),
                                  isEditable: false,
                                  isError: isError,
                                  selectAllSignal: $viewModel.selectResultSignal,
-                                 fontSize: paneFontSize)
+                                 fontSize: paneFontSize,
+                                 isSpellCheckingEnabled: false,
+                                 isAutocorrectionEnabled: false,
+                                 spellCheckLanguage: nil)
                     }
                     HStack {
                         // M7 owner refinement: Copy sits at the bottom-LEFT of
@@ -215,6 +223,14 @@ struct TextPane: NSViewRepresentable {
     @Binding var selectAllSignal: Int
     /// M7 owner acceptance: text size of the pane (follows the preference live).
     let fontSize: Double
+    /// Issue #2: continuous spell checking (red underline + right-click
+    /// suggestions) via the system spell checker; off for the output pane.
+    let isSpellCheckingEnabled: Bool
+    /// Issue #2: automatic spelling correction while typing (default off).
+    let isAutocorrectionEnabled: Bool
+    /// Issue #2: spell-check language; nil means the system detects the
+    /// language automatically ("Automatic by Language").
+    let spellCheckLanguage: String?
 
     /// Fixed text inset — the placeholder in the SwiftUI overlay uses the same
     /// offsets, so placeholder and caret line up exactly.
@@ -246,6 +262,11 @@ struct TextPane: NSViewRepresentable {
         textView.autoresizingMask = [.width, .height]
         textView.delegate = context.coordinator
         context.coordinator.textBinding = $text
+        // Issue #2: system spell checker (red underline + context-menu
+        // corrections) and optional autocorrection, applied to this pane.
+        textView.isContinuousSpellCheckingEnabled = isSpellCheckingEnabled
+        textView.isAutomaticSpellingCorrectionEnabled = isAutocorrectionEnabled
+        applySpellCheckLanguage(to: textView)
         let scrollView = NSScrollView()
         // M6 acceptance: no scrollbar while the text fits — scrollers
         // auto-hide, there is no horizontal scroller at all, and the vertical
@@ -259,12 +280,38 @@ struct TextPane: NSViewRepresentable {
         return scrollView
     }
 
+    /// The text attribute the system spell checker reads the language from
+    /// (the raw value of AppKit's NSLanguageAttributeName).
+    private static let languageAttribute = NSAttributedString.Key(rawValue: "NSLanguage")
+
+    /// Issue #2: sets the spell-check language of the pane. The text system
+    /// passes the language attribute of the text to the system spell checker,
+    /// so marking the whole content (and the typing attributes, for text typed
+    /// afterwards) with the language makes spell checking use it. Removing the
+    /// attribute leaves the system in "Automatic by Language" mode.
+    private func applySpellCheckLanguage(to textView: NSTextView) {
+        let range = NSRange(location: 0, length: textView.string.utf16.count)
+        if let language = spellCheckLanguage {
+            textView.typingAttributes[Self.languageAttribute] = language
+            textView.textStorage?.addAttribute(Self.languageAttribute, value: language, range: range)
+        } else {
+            textView.typingAttributes.removeValue(forKey: Self.languageAttribute)
+            textView.textStorage?.removeAttribute(Self.languageAttribute, range: range)
+        }
+    }
+
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? NSTextView else { return }
         if textView.string != text { textView.string = text }
         textView.isEditable = isEditable
         textView.font = NSFont.systemFont(ofSize: fontSize)
         textView.textColor = isError ? .systemRed : .labelColor
+        // Issue #2: the toggles and the spell-check language apply live,
+        // without restarting the app. Applied after the string is set, because
+        // assigning `string` resets the text storage's attributes.
+        textView.isContinuousSpellCheckingEnabled = isSpellCheckingEnabled
+        textView.isAutomaticSpellingCorrectionEnabled = isAutocorrectionEnabled
+        applySpellCheckLanguage(to: textView)
         // Scrollbar only when the content is taller than the visible area.
         let usedHeight = textView.layoutManager?.usedRect(for: textView.textContainer!).height ?? 0
         let visibleHeight = scrollView.contentView.bounds.height

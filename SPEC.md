@@ -75,7 +75,14 @@ Layout modeled on DeepL / Google Translate:
 ```
 
 - Two equal panes side by side; a swap button (⇄) between the language dropdowns.
-- Source pane: editable text editor; footer shows the detected language and character count.
+- Source pane: editable text editor with the Mac's built-in continuous spell
+  checking (red underline for misspelled words, correction suggestions in the
+  right-click menu, no automatic replacement unless the Autocorrection
+  preference is on); the spell-check language follows the selected source
+  language, or the system's automatic detection ("Automatic by Language") when
+  the source is set to "Detect language". The translation pane has no spell
+  checking.
+- Source pane footer shows the detected language and character count.
 - Target pane: read-only but selectable text; footer shows Copy button; text is selected automatically after a shortcut-triggered translation.
 - Window: compact (~700×360 pt), always-on-top option, remembers position.
 - The language dropdowns list only languages supported by Apple's Translation framework, plus "Detect language" for the source side.
@@ -87,10 +94,12 @@ Layout modeled on DeepL / Google Translate:
 | Preferred target language | English | Used in Flow A |
 | Source language mode | Auto-detect | Or a fixed language; the fixed source cannot equal the preferred target (the Preferences UI prevents it) |
 | Fallback target language | German | Used when the source language (detected or fixed) equals the target language; if it equals the source too, the preferred target is tried next, then the first other supported language. Must differ from the preferred target language (the Preferences UI enforces it) |
-| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium (launch at login is left unchanged) |
+| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off (launch at login is left unchanged) |
 | Trigger shortcut | Double Cmd+C | Recordable double-press chord (e.g. double Cmd+C, double Cmd+X); two presses within 500 ms count as one trigger |
 | Floating window (always on top) | Off | Pin the window above others |
 | Text box font size | Medium | Small / Medium / Large picker; applied live to both the source and translation panes |
+| Spell checking | On | Continuous spell checking in the source box via the system spell checker (red underline + right-click suggestions); language follows the selected source language, else automatic detection. Applied live; the translation box never spell-checks |
+| Autocorrection | Off | Automatically replaces misspelled words while typing in the source box (like Notes); applied live |
 | Launch at login | Off | Needed for shortcut to work anytime |
 
 ## 6. Technical Foundation

@@ -1695,6 +1695,93 @@ final class MacOSTranslatorTests: XCTestCase {
                        "A pending auto-translate must be cancelled when the source is emptied (issue #1)")
     }
 
+    // MARK: - Issue #2: spell checking in the source box
+
+    func testSpellCheckLanguageFollowsTheSelectedSourceLanguage() {
+        XCTAssertEqual(SpellCheckLanguage.forSource(.german), "de")
+        XCTAssertEqual(SpellCheckLanguage.forSource(.english), "en")
+        XCTAssertEqual(SpellCheckLanguage.forSource(SupportedLanguage(code: "fr", name: "French")), "fr")
+        XCTAssertEqual(SpellCheckLanguage.forSource(SupportedLanguage(code: "zh-Hans", name: "Chinese (Simplified)")), "zh-Hans")
+        XCTAssertEqual(SpellCheckLanguage.forSource(SupportedLanguage(code: "ja", name: "Japanese")), "ja")
+        XCTAssertEqual(SpellCheckLanguage.forSource(SupportedLanguage(code: "uk", name: "Ukrainian")), "uk")
+    }
+
+    func testSpellCheckLanguageIsAutomaticWhenNoSourceLanguageIsSet() {
+        XCTAssertNil(SpellCheckLanguage.forSource(nil),
+                     "With \"Detect language\" (nil source) the system must detect the spell-check language automatically")
+    }
+
+    func testSpellCheckLanguageCoversEverySupportedLanguage() {
+        for language in SupportedLanguage.all {
+            XCTAssertNotNil(SpellCheckLanguage.forSource(language),
+                            "Every offered source language (\(language.code)) must map to a spell-check language")
+        }
+    }
+
+    func testSpellCheckLanguageFallsBackToAutomaticForUnknownCodes() {
+        XCTAssertNil(SpellCheckLanguage.forCode("xx"), "A language the Mac's spell checker does not know falls back to automatic")
+        XCTAssertNil(SpellCheckLanguage.forCode(""), "An empty code falls back to automatic")
+    }
+
+    @MainActor
+    func testSpellCheckingDefaultsToOnAndAutocorrectionToOff() {
+        let prefs = makeTestPreferences()
+        XCTAssertTrue(prefs.spellCheckingEnabled, "Spell checking must default to on (issue #2)")
+        XCTAssertFalse(prefs.autocorrectionEnabled, "Autocorrection must default to off — nothing is replaced automatically (issue #2)")
+    }
+
+    @MainActor
+    func testSpellCheckPreferencesPersistAcrossReload() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        prefs.spellCheckingEnabled = false
+        prefs.autocorrectionEnabled = true
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertFalse(reloaded.spellCheckingEnabled, "The spell-checking choice must survive an app relaunch")
+        XCTAssertTrue(reloaded.autocorrectionEnabled, "The autocorrection choice must survive an app relaunch")
+    }
+
+    @MainActor
+    func testResetToDefaultsRestoresSpellCheckingOnAndAutocorrectionOff() {
+        let prefs = makeTestPreferences()
+        prefs.spellCheckingEnabled = false
+        prefs.autocorrectionEnabled = true
+        prefs.resetToDefaults()
+        XCTAssertTrue(prefs.spellCheckingEnabled, "Reset to defaults must restore spell checking to on")
+        XCTAssertFalse(prefs.autocorrectionEnabled, "Reset to defaults must restore autocorrection to off")
+    }
+
+    /// Source-level guard: the source pane really gets the spell-check settings
+    /// (live from the preferences + the selected source language) while the
+    /// translation pane stays without spell checking, and Preferences offers
+    /// both toggles (issue #2).
+    func testSourcePaneGetsSpellCheckingAndOutputPaneDoesNot() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("isSpellCheckingEnabled: preferences.spellCheckingEnabled"),
+                      "The source pane must bind continuous spell checking to the preference (live)")
+        XCTAssertTrue(view.contains("isAutocorrectionEnabled: preferences.autocorrectionEnabled"),
+                      "The source pane must bind autocorrection to the preference (live)")
+        XCTAssertTrue(view.contains("spellCheckLanguage: SpellCheckLanguage.forSource(viewModel.sourceLanguage)"),
+                      "The spell-check language must follow the selected source language")
+        // The output (translation) pane must explicitly stay without spell checking.
+        let outputPane = view.contains("isSpellCheckingEnabled: false")
+        XCTAssertTrue(outputPane, "The translation box must stay without spell checking (issue #2)")
+        XCTAssertTrue(view.contains("textView.isContinuousSpellCheckingEnabled = isSpellCheckingEnabled"),
+                      "The text view must enable the system's continuous spell checking")
+        XCTAssertTrue(view.contains("textView.isAutomaticSpellingCorrectionEnabled = isAutocorrectionEnabled"),
+                      "The text view must wire the autocorrection toggle")
+        XCTAssertTrue(view.contains("textView.typingAttributes[Self.languageAttribute] = language"),
+                      "The spell-check language must be applied via the text's language attribute")
+        XCTAssertTrue(view.contains("textView.typingAttributes.removeValue(forKey: Self.languageAttribute)"),
+                      "A nil spell-check language must leave the system in \"Automatic by Language\" mode")
+        let prefsView = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertTrue(prefsView.contains("Toggle(\"Spell checking\", isOn: $preferences.spellCheckingEnabled)"),
+                      "Preferences must offer the \"Spell checking\" toggle")
+        XCTAssertTrue(prefsView.contains("Toggle(\"Autocorrection\", isOn: $preferences.autocorrectionEnabled)"),
+                      "Preferences must offer the \"Autocorrection\" toggle")
+    }
+
     // MARK: - M8/M10: release versioning (menu bar version line)
 
     func testAppVersionMenuTitleFormatsTheVersion() {
@@ -1703,14 +1790,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.1.1) and
-        // CURRENT_PROJECT_VERSION (4) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.1.1 and CFBundleVersion = 4.
+        // The test target is built with the same MARKETING_VERSION (1.2.0) and
+        // CURRENT_PROJECT_VERSION (5) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.2.0 and CFBundleVersion = 5.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.1.1")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "4")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.1.1 (build 4)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.1.1 (build 4)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "5")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.0 (build 5)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.0 (build 5)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)

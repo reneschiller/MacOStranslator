@@ -48,3 +48,51 @@ struct SupportedLanguage: Identifiable, Hashable, Equatable, Sendable {
         all.first { $0.code == code }
     }
 }
+
+/// Maps the translator's source language to the language identifier the
+/// macOS system spell checker (NSSpellChecker) uses (issue #2).
+///
+/// The spell checker runs fully offline with the dictionaries macOS ships.
+/// A nil result means "let the system detect the language automatically"
+/// (the text view's "Automatic by Language" mode).
+enum SpellCheckLanguage {
+    /// The NSSpellChecker language identifiers for the languages the Mac's
+    /// built-in spell checker has dictionaries for, keyed by the app's ISO
+    /// language codes.
+    private static let checkerLanguages: [String: String] = [
+        "ar": "ar",
+        "zh-Hans": "zh-Hans",
+        "zh-Hant": "zh-Hant",
+        "nl": "nl",
+        "en": "en",
+        "fr": "fr",
+        "de": "de",
+        "hi": "hi",
+        "id": "id",
+        "it": "it",
+        "ja": "ja",
+        "ko": "ko",
+        "pl": "pl",
+        "pt": "pt",
+        "ru": "ru",
+        "es": "es",
+        "th": "th",
+        "tr": "tr",
+        "uk": "uk",
+        "vi": "vi",
+    ]
+
+    /// The spell-check language identifier for a language code, or nil when
+    /// the system spell checker has no dictionary for it (fall back to
+    /// automatic detection).
+    static func forCode(_ code: String) -> String? {
+        checkerLanguages[code]
+    }
+
+    /// The spell-check language for the selected source language. A nil source
+    /// ("Detect language") means the system detects the language on its own.
+    static func forSource(_ source: SupportedLanguage?) -> String? {
+        guard let source else { return nil }
+        return forCode(source.code)
+    }
+}

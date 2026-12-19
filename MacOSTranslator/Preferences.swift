@@ -72,6 +72,8 @@ final class Preferences: ObservableObject {
         static let launchAtLogin = "launchAtLogin"
         static let alwaysOnTop = "alwaysOnTop"
         static let paneFontSize = "paneFontSize"
+        static let spellCheckingEnabled = "spellCheckingEnabled"
+        static let autocorrectionEnabled = "autocorrectionEnabled"
         static let triggerShortcutKey = "triggerShortcutKey"
         static let triggerShortcutModifiers = "triggerShortcutModifiers"
         // Legacy keys from the first M4 build (hardware key code based).
@@ -144,6 +146,19 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(paneFontSize.rawValue, forKey: Keys.paneFontSize) }
     }
 
+    /// Continuous spell checking in the source box (issue #2, default: on).
+    /// Applied live, without restarting the app.
+    @Published var spellCheckingEnabled: Bool {
+        didSet { defaults.set(spellCheckingEnabled, forKey: Keys.spellCheckingEnabled) }
+    }
+
+    /// Automatic spelling correction while typing in the source box (issue #2,
+    /// default: off — nothing is ever replaced on its own unless the user
+    /// turns this on). Applied live, without restarting the app.
+    @Published var autocorrectionEnabled: Bool {
+        didSet { defaults.set(autocorrectionEnabled, forKey: Keys.autocorrectionEnabled) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
@@ -170,6 +185,13 @@ final class Preferences: ObservableObject {
         self.alwaysOnTop = defaults.bool(forKey: Keys.alwaysOnTop)
         let fontSizeRaw = defaults.string(forKey: Keys.paneFontSize)
         self.paneFontSize = fontSizeRaw.flatMap { PaneFontSize(rawValue: $0) } ?? .medium
+        // Absent key means the default: spell checking on, autocorrection off.
+        if defaults.object(forKey: Keys.spellCheckingEnabled) == nil {
+            self.spellCheckingEnabled = true
+        } else {
+            self.spellCheckingEnabled = defaults.bool(forKey: Keys.spellCheckingEnabled)
+        }
+        self.autocorrectionEnabled = defaults.bool(forKey: Keys.autocorrectionEnabled)
     }
 
     /// The source language the translator should use: nil means auto-detect.
@@ -190,6 +212,10 @@ final class Preferences: ObservableObject {
     static var defaultAlwaysOnTop: Bool { false }
     /// M7 owner acceptance: the text-pane font-size default (medium).
     static var defaultPaneFontSize: PaneFontSize { .medium }
+    /// Issue #2: spell checking in the source box defaults to on.
+    static var defaultSpellCheckingEnabled: Bool { true }
+    /// Issue #2: automatic spelling correction defaults to off.
+    static var defaultAutocorrectionEnabled: Bool { false }
 
     /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
     /// Preferences). Order matters: the source mode is set to auto-detect
@@ -204,6 +230,8 @@ final class Preferences: ObservableObject {
         triggerChord = Self.defaultTriggerChord
         alwaysOnTop = Self.defaultAlwaysOnTop
         paneFontSize = Self.defaultPaneFontSize
+        spellCheckingEnabled = Self.defaultSpellCheckingEnabled
+        autocorrectionEnabled = Self.defaultAutocorrectionEnabled
     }
 
     /// Registers or unregisters the app as a login item. Best effort: where

@@ -78,3 +78,23 @@ First official release. Summarizes the completed milestones M1–M8:
   translation is cancelled when the source is emptied, and typing new text
   afterwards translates normally. Released as a PATCH bump (1.1.1,
   build 4) with a refreshed signed `appcast.xml` and release zip.
+
+## [1.2.0] — 2026-12-19
+
+### Added
+- **Spell checking in the source box (issue #2), exactly like Notes, Mail,
+  or Pages:** misspelled words are underlined in red while typing, and
+  right-clicking an underlined word shows the Mac's correction suggestions
+  in the context menu; picking one replaces the word. Nothing is ever
+  replaced automatically by default. Uses the built-in macOS spell checker,
+  so it works fully offline — no third-party component.
+- The spell-check language follows the selected source language; with
+  "Detect language" the Mac detects the language automatically
+  ("Automatic by Language"). The translation (output) box is unchanged and
+  never spell-checks.
+- Preferences gained a **Text input** section with **Spell checking**
+  (on by default) and **Autocorrection** (off by default; when on, behaves
+  like in Notes). Both toggles apply to the source box immediately, without
+  restarting the app, and are included in "Reset to defaults".
+- Released as a MINOR bump (1.2.0, build 5) with a refreshed signed
+  `appcast.xml` and release zip.

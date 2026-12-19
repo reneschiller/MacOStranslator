@@ -70,6 +70,13 @@ The app checks for new versions on its own and installs them for you:
   quickly** (like DeepL). The translator opens with the text already
   translated into your preferred target language, ready to paste with Cmd+V.
   The shortcut is recordable in Preferences (default: double Cmd+C).
+- Spell checking in the source box, just like in Notes or Mail: misspelled
+  words get a red underline while typing, and right-clicking a word offers
+  the Mac's correction suggestions (nothing is ever replaced on its own).
+  Preferences → **Text input** has **Spell checking** (on by default) and
+  **Autocorrection** (off by default, like in Notes when you turn it on); the
+  spell-check language follows the selected source language and is detected
+  automatically in "Detect language" mode. Both toggles apply immediately.
 - Extras: Copy button, translation history (last 20, stored only on your
   Mac), always-on-top window option, adjustable text size, and a window
   that remembers its position.

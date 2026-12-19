@@ -46,6 +46,22 @@ struct PreferencesView: View {
                     }
                 }
             }
+            Section("Text input") {
+                // Issue #2: system spell checking in the source box.
+                Toggle("Spell checking", isOn: $preferences.spellCheckingEnabled)
+                    .help("Underlines misspelled words in the source box and offers corrections in the right-click menu.")
+                Text("Underlines misspelled words in the source box (red squiggly line) and offers correction suggestions in the right-click menu, like in Notes or Mail. Uses the Mac's built-in spell checker, so it works offline. The spell-check language follows the selected source language; with \"Detect language\" the Mac detects it automatically.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Toggle("Autocorrection", isOn: $preferences.autocorrectionEnabled)
+                    .help("Automatically replaces misspelled words while typing in the source box.")
+                Text("Automatically replaces misspelled words while you type in the source box, like in Notes. Off by default, so nothing is ever replaced without your choice.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Both apply to the source box only — never to the translation — and take effect immediately, without restarting the app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Shortcut") {
                 HStack {
                     Text("Trigger shortcut")
@@ -105,8 +121,8 @@ struct PreferencesView: View {
                 Button("Reset to defaults") {
                     preferences.resetToDefaults()
                 }
-                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium.")
-                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, and medium font size. Launch at login is left unchanged.")
+                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off.")
+                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, and autocorrection off. Launch at login is left unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
