@@ -152,3 +152,24 @@ First official release. Summarizes the completed milestones M1–M8:
   parent issue #5); released as a re-release under the existing tag `v1.2.2`
   with the next unique build number (8) — the release zip and signed
   `appcast.xml` were replaced and re-signed.
+
+### 1.2.2 (build 9) — 2026-12-19
+
+### Added
+- **AI service layer (issue #7, part of #5):** the internal service that talks
+  to the configured AI provider is now in place. It picks one of two prompts
+  based on the text — a single word or two words asks the AI for a list of
+  alternative translations (each with a short usage note), anything longer
+  asks for a casual and a professional version — and understands only the
+  JSON answers it asked for (an unreadable answer shows a clear error instead
+  of crashing). Requests are sent about one second after you stop typing, and
+  an in-flight request is cancelled whenever the text changes. Clear
+  plain-language errors are shown for an invalid API key, no internet
+  connection, and a reached rate limit or quota. The API key is read only from
+  the macOS Keychain and is never logged. The built-in Apple translation is
+  completely unaffected by any AI error. Not user-visible yet — the AI pane
+  itself arrives with parent issue #5.
+- No version bump for this sub-issue (the batch bump to 1.3.0 happens once at
+  parent issue #5); released as a re-release under the existing tag `v1.2.2`
+  with the next unique build number (9) — the release zip and signed
+  `appcast.xml` were replaced and re-signed.

@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.2.2) and
-        // CURRENT_PROJECT_VERSION (8) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 8.
+        // CURRENT_PROJECT_VERSION (9) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 9.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.2")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "8")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 8)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 8)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "9")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 9)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 9)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2548,6 +2548,292 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertFalse(resetBody.contains("deleteAPIKey"), "Reset to defaults must not delete the stored API key")
         XCTAssertTrue(settings.contains("var isConfigured: Bool { hasStoredAPIKey }"),
                       "The feature must count as configured only when a key exists in the Keychain")
+    }
+
+    // MARK: - Issue #7: AI service layer (prompts, JSON parsing, debounce, errors)
+
+    /// Mock transport: records every request and lets the test answer manually,
+    /// so no network runs inside the tests.
+    final class MockAITransportTask: AITransportTask, @unchecked Sendable {
+        private(set) var cancelCalls = 0
+        func cancel() { cancelCalls += 1 }
+    }
+
+    final class MockAITransport: AITransport, @unchecked Sendable {
+        private(set) var requests: [URLRequest] = []
+        private(set) var tasks: [MockAITransportTask] = []
+        private(set) var completions: [@Sendable (Data?, URLResponse?, Error?) -> Void] = []
+
+        func dataTask(with request: URLRequest,
+                      completion: @escaping @Sendable (Data?, URLResponse?, Error?) -> Void) -> AITransportTask {
+            requests.append(request)
+            let task = MockAITransportTask()
+            tasks.append(task)
+            completions.append(completion)
+            return task
+        }
+
+        func respondLast(data: Data?, response: URLResponse?, error: Error?) {
+            completions.last?(data, response, error)
+        }
+    }
+
+    /// Mock AI service for the debounce/cancel tests.
+    final class MockAIService: AITranslationServing, @unchecked Sendable {
+        private(set) var calls: [(text: String, source: String?, target: String)] = []
+        private(set) var cancelCalls = 0
+        var result: Result<AITranslationResult, AITranslationError> = .success(.sentence(casual: "hi", professional: "greetings"))
+
+        func translate(text: String,
+                       from sourceLanguage: String?,
+                       to targetLanguage: String,
+                       completion: @escaping @Sendable (Result<AITranslationResult, AITranslationError>) -> Void) {
+            calls.append((text, sourceLanguage, targetLanguage))
+            completion(result)
+        }
+
+        func cancelInFlight() { cancelCalls += 1 }
+    }
+
+    /// Box for capturing an async completion result in tests.
+    private final class ResultBox: @unchecked Sendable {
+        var result: Result<AITranslationResult, AITranslationError>?
+    }
+
+    private func httpResponse(status: Int) -> HTTPURLResponse {
+        HTTPURLResponse(url: URL(string: "https://api.mistral.ai/v1/chat/completions")!,
+                        statusCode: status, httpVersion: nil, headerFields: nil)!
+    }
+
+    private func chatResponseData(content: String) -> Data {
+        // swiftlint:disable:next force_try
+        try! JSONSerialization.data(withJSONObject: ["choices": [["message": ["role": "assistant", "content": content]]]])
+    }
+
+    /// Issue #7: the mode rule — 1-2 whitespace-separated words (after
+    /// trimming) means word mode, anything else sentence mode.
+    func testAIWordVsSentenceModeRule() {
+        XCTAssertEqual(AITranslationMode.mode(for: "Hello"), .word)
+        XCTAssertEqual(AITranslationMode.mode(for: "hello world"), .word)
+        XCTAssertEqual(AITranslationMode.mode(for: "  hello   world  "), .word, "extra whitespace must not count as words")
+        XCTAssertEqual(AITranslationMode.mode(for: "one two three"), .sentence)
+        XCTAssertEqual(AITranslationMode.mode(for: "The quick brown fox"), .sentence)
+        XCTAssertEqual(AITranslationMode.mode(for: ""), .sentence)
+    }
+
+    /// Issue #7: the word-mode prompt contains the source language (detected
+    /// or "auto"), the target language, and the text, and asks for a JSON
+    /// array of {"translation", "usage"} alternatives — with no
+    /// casual/professional split. The sentence-mode prompt asks for
+    /// {"casual", "professional"}.
+    func testAIPromptsContainLanguagesTextAndTheRightJSONShape() {
+        let word = AIPromptBuilder.wordModePrompt(sourceLanguage: "auto", targetLanguage: "English", text: "Haus")
+        XCTAssertTrue(word.contains("auto"), "word prompt must include the source language (\"auto\" when undetected)")
+        XCTAssertTrue(word.contains("English"))
+        XCTAssertTrue(word.contains("Haus"))
+        XCTAssertTrue(word.contains("\"translation\"") && word.contains("\"usage\""),
+                      "word mode must ask for [{\"translation\", \"usage\"}] alternatives")
+        XCTAssertTrue(word.contains("JSON only"), "the prompt must instruct JSON-only answers")
+        XCTAssertFalse(word.contains("\"casual\"") || word.contains("\"professional\""),
+                       "word mode must not have a casual/professional split")
+
+        let detected = AIPromptBuilder.wordModePrompt(sourceLanguage: "German", targetLanguage: "English", text: "Haus")
+        XCTAssertTrue(detected.contains("German"), "word prompt must include the detected source language")
+
+        let sentence = AIPromptBuilder.sentenceModePrompt(sourceLanguage: "German", targetLanguage: "English", text: "Wie geht es dir?")
+        XCTAssertTrue(sentence.contains("German") && sentence.contains("English") && sentence.contains("Wie geht es dir?"))
+        XCTAssertTrue(sentence.contains("\"casual\"") && sentence.contains("\"professional\""),
+                      "sentence mode must ask for {\"casual\", \"professional\"}")
+        XCTAssertTrue(sentence.contains("JSON only"))
+    }
+
+    /// Issue #7: JSON parsing for word mode — a chat-completions response whose
+    /// content is a JSON array of alternatives parses into word alternatives.
+    func testAIParserParsesWordModeArray() throws {
+        let content = #"[{"translation": "house", "usage": "standard"}, {"translation": "home", "usage": "more personal, informal"}]"#
+        let expected: AITranslationResult = .wordAlternatives([
+            AIWordAlternative(translation: "house", usage: "standard"),
+            AIWordAlternative(translation: "home", usage: "more personal, informal"),
+        ])
+        XCTAssertEqual(try AITranslationParser.parseContent(content, mode: .word), expected)
+        XCTAssertEqual(try AITranslationParser.parseResponse(data: chatResponseData(content: content), mode: .word), expected,
+                       "parsing must go through the chat-completions envelope (choices[0].message.content)")
+    }
+
+    /// Issue #7: JSON parsing for sentence mode.
+    func testAIParserParsesSentenceModeObject() throws {
+        let content = #"{"casual": "Hi there", "professional": "Dear Sir or Madam"}"#
+        let expected: AITranslationResult = .sentence(casual: "Hi there", professional: "Dear Sir or Madam")
+        XCTAssertEqual(try AITranslationParser.parseContent(content, mode: .sentence), expected)
+        XCTAssertEqual(try AITranslationParser.parseResponse(data: chatResponseData(content: content), mode: .sentence), expected)
+    }
+
+    /// Issue #7: defensive parsing — surrounding whitespace and a markdown code
+    /// fence around the JSON are tolerated.
+    func testAIParserStripsWhitespaceAndCodeFences() throws {
+        let fenced = "```json\n[{\"translation\": \"house\", \"usage\": \"standard\"}]\n```"
+        XCTAssertEqual(try AITranslationParser.parseContent(fenced, mode: .word),
+                       .wordAlternatives([AIWordAlternative(translation: "house", usage: "standard")]))
+        let padded = "  \n {\"casual\": \"hey\", \"professional\": \"hello\"} \n "
+        XCTAssertEqual(try AITranslationParser.parseContent(padded, mode: .sentence),
+                       .sentence(casual: "hey", professional: "hello"))
+    }
+
+    /// Issue #7: an unparseable answer must throw the generic error state —
+    /// never crash.
+    func testAIParserRejectsUnparseableAnswers() {
+        for bad in ["not json at all", "[]", #"[{"usage": "no translation field"}]"#, #"[{"translation": "", "usage": "empty"}]"#] {
+            XCTAssertThrowsError(try AITranslationParser.parseContent(bad, mode: .word)) { error in
+                XCTAssertEqual(error as? AITranslationError, .unparseableResponse, "\"\(bad)\" must map to the generic unparseable error")
+            }
+        }
+        for bad in ["not json", #"["an","array"]"#, #"{"casual": "only one field"}"#] {
+            XCTAssertThrowsError(try AITranslationParser.parseContent(bad, mode: .sentence)) { error in
+                XCTAssertEqual(error as? AITranslationError, .unparseableResponse)
+            }
+        }
+        XCTAssertThrowsError(try AITranslationParser.parseResponse(data: Data("garbage".utf8), mode: .sentence)) { error in
+            XCTAssertEqual(error as? AITranslationError, .unparseableResponse)
+        }
+    }
+
+    /// Issue #7: error mapping — 401/403 -> invalid API key, no connection ->
+    /// no internet connection, 429 -> rate limit, anything else -> generic
+    /// failure, and a 200 with unparseable content -> generic error state.
+    func testAIErrorMapping() {
+        XCTAssertEqual(AIResponseHandler.handle(data: nil, response: httpResponse(status: 401), error: nil, mode: .sentence),
+                       .failure(.invalidAPIKey))
+        XCTAssertEqual(AIResponseHandler.handle(data: nil, response: httpResponse(status: 403), error: nil, mode: .sentence),
+                       .failure(.invalidAPIKey))
+        XCTAssertEqual(AIResponseHandler.handle(data: nil, response: httpResponse(status: 429), error: nil, mode: .sentence),
+                       .failure(.rateLimitReached))
+        XCTAssertEqual(AIResponseHandler.handle(data: nil, response: httpResponse(status: 500), error: nil, mode: .sentence),
+                       .failure(.requestFailed))
+        XCTAssertEqual(AIResponseHandler.handle(data: nil, response: nil, error: URLError(.notConnectedToInternet), mode: .sentence),
+                       .failure(.noConnection))
+        XCTAssertEqual(AIResponseHandler.handle(data: nil, response: nil, error: URLError(.timedOut), mode: .sentence),
+                       .failure(.noConnection))
+        XCTAssertEqual(AIResponseHandler.handle(data: Data("garbage".utf8), response: httpResponse(status: 200), error: nil, mode: .sentence),
+                       .failure(.unparseableResponse))
+        XCTAssertEqual(AIResponseHandler.handle(data: chatResponseData(content: #"{"casual": "hey", "professional": "hello"}"#),
+                                                response: httpResponse(status: 200), error: nil, mode: .sentence),
+                       .success(.sentence(casual: "hey", professional: "hello")))
+    }
+
+    /// Issue #7: without a key in the Keychain no request is made at all — the
+    /// completion gets the "no API key" error and the transport stays untouched.
+    func testAINoKeyMeansNoRequestAtAll() async {
+        let keychain = MockAIKeychain() // no key stored
+        let transport = MockAITransport()
+        let service = URLSessionAITranslationService(baseURL: URL(string: "https://api.mistral.ai/v1")!,
+                                                     model: "mistral-small",
+                                                     keyStore: keychain,
+                                                     transport: transport)
+        let box = ResultBox()
+        service.translate(text: "Haus", from: "German", to: "English") { box.result = $0 }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(box.result, .failure(.noAPIKey))
+        XCTAssertTrue(transport.requests.isEmpty, "no key -> no request at all")
+    }
+
+    /// Issue #7: with a key, the request goes to <base URL>/chat/completions
+    /// with the Keychain key as bearer token, the configured model, and the
+    /// right prompt; the response is parsed per the mode rule.
+    func testAIRequestUsesKeychainKeyModelAndPrompt() async {
+        let keychain = MockAIKeychain()
+        try? keychain.saveAPIKey("test-key-123")
+        let transport = MockAITransport()
+        let service = URLSessionAITranslationService(baseURL: URL(string: "https://api.mistral.ai/v1")!,
+                                                     model: "mistral-small",
+                                                     keyStore: keychain,
+                                                     transport: transport)
+        let box = ResultBox()
+        service.translate(text: "Haus", from: "German", to: "English") { box.result = $0 }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(transport.requests.count, 1)
+        let request = transport.requests[0]
+        XCTAssertEqual(request.url?.absoluteString, "https://api.mistral.ai/v1/chat/completions")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-key-123",
+                       "the Authorization header must carry the Keychain-stored key")
+        let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+        XCTAssertEqual(body?["model"] as? String, "mistral-small")
+        let messages = body?["messages"] as? [[String: Any]]
+        XCTAssertEqual(messages?.first?["role"] as? String, "system")
+        let systemPrompt = messages?.first?["content"] as? String ?? ""
+        XCTAssertTrue(systemPrompt.contains("German") && systemPrompt.contains("English") && systemPrompt.contains("Haus"))
+        XCTAssertTrue(systemPrompt.contains("\"translation\""), "\"Haus\" is one word -> word-mode prompt")
+        XCTAssertEqual(messages?.last?["content"] as? String, "Haus")
+
+        transport.respondLast(data: chatResponseData(content: #"[{"translation": "house", "usage": "standard"}]"#),
+                              response: httpResponse(status: 200), error: nil)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(box.result, .success(.wordAlternatives([AIWordAlternative(translation: "house", usage: "standard")])))
+    }
+
+    /// Issue #7: cancelInFlight cancels the in-flight URLSession task.
+    func testAICancelInFlightCancelsTheRequest() async {
+        let keychain = MockAIKeychain()
+        try? keychain.saveAPIKey("test-key-123")
+        let transport = MockAITransport()
+        let service = URLSessionAITranslationService(baseURL: URL(string: "https://api.mistral.ai/v1")!,
+                                                     model: "m", keyStore: keychain, transport: transport)
+        service.translate(text: "Hello world, how are you?", from: nil, to: "German") { _ in }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(transport.tasks.count, 1)
+        XCTAssertEqual(transport.tasks[0].cancelCalls, 0)
+        service.cancelInFlight()
+        XCTAssertEqual(transport.tasks[0].cancelCalls, 1, "cancel must reach the URLSession task")
+    }
+
+    /// Issue #7: the debounce fires ~once after typing stops, and every text
+    /// change cancels the in-flight request first.
+    func testAIDebounceFiresOnceAndCancelsInFlightOnTextChange() async throws {
+        let mock = MockAIService()
+        let debounced = DebouncedAITranslationService(service: mock, delay: 0.15)
+        let box = ResultBox()
+        debounced.translate(text: "h", from: nil, to: "English") { box.result = $0 }
+        debounced.translate(text: "he", from: nil, to: "English") { box.result = $0 }
+        debounced.translate(text: "hello", from: nil, to: "English") { box.result = $0 }
+        XCTAssertEqual(mock.cancelCalls, 3, "each text change must cancel the in-flight request")
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(mock.calls.count, 1, "rapid typing must collapse into a single request")
+        XCTAssertEqual(mock.calls[0].text, "hello")
+        XCTAssertEqual(box.result, mock.result)
+    }
+
+    /// Issue #7: cancelling the debounced service prevents the pending request.
+    func testAIDebounceCancelPreventsTheRequest() async throws {
+        let mock = MockAIService()
+        let debounced = DebouncedAITranslationService(service: mock, delay: 0.15)
+        debounced.translate(text: "hello", from: nil, to: "English") { _ in }
+        debounced.cancelInFlight()
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertTrue(mock.calls.isEmpty)
+        XCTAssertEqual(mock.cancelCalls, 2, "one cancel from the text change, one from the explicit cancel")
+    }
+
+    /// Issue #7 source-level guard: the API key is only ever read from the
+    /// Keychain — never from UserDefaults, never hardcoded, never logged — and
+    /// the built-in Apple translation path does not reference the AI service.
+    func testAIKeyIsReadOnlyFromTheKeychainSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let service = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AITranslationService.swift"), encoding: .utf8)
+        XCTAssertTrue(service.contains("keyStore.storedAPIKey()"),
+                      "the API key must be read from the Keychain-backed store")
+        XCTAssertFalse(service.contains("UserDefaults(") || service.contains("forKey:"),
+                       "the AI service must never read the key (or anything else) from UserDefaults")
+        XCTAssertFalse(service.contains("print(") || service.contains("NSLog("),
+                       "the key or the Authorization header must never be logged")
+        XCTAssertFalse(service.contains("\"sk-") && service.contains("= \"sk-"),
+                       "no hardcoded API key literal")
+        XCTAssertTrue(service.contains("forHTTPHeaderField: \"Authorization\""),
+                      "the key must be sent as the Authorization header")
+
+        let viewModel = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorViewModel.swift"), encoding: .utf8)
+        let appleService = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslationService.swift"), encoding: .utf8)
+        XCTAssertFalse(viewModel.contains("AITranslation") || appleService.contains("AITranslation"),
+                       "the built-in Apple translation must be completely unaffected by (and independent of) the AI service")
     }
 
 }

@@ -22,7 +22,75 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #6 — AI provider settings in Preferences (sub-issue of #5; no version bump, build 8)
+## Current issue: #7 — AI service layer (sub-issue of #5; no version bump, build 9)
+
+- Status: implemented and released as **v1.2.2 (build 9)** — re-release under
+  the existing tag `v1.2.2` per the issue's instruction ("No version bump
+  here — the batch version bump (v1.3.0) happens once at the parent issue
+  #5; during work only the build number increases") and SPEC.md section 13.
+- What changed (plain language): the app now has the internal "service layer"
+  that talks to the AI provider configured in Preferences (issue #6). It is
+  not visible in the UI yet — the AI pane itself arrives with parent issue #5.
+  - **Two prompts:** a source text of one or two words asks the AI for a list
+    of alternative translations, each with a short usage note (register,
+    context, nuance); anything longer asks for a casual and a professional
+    version. Both prompts include the source language (detected, or "auto"),
+    the target language, and the text, and demand a JSON-only answer.
+  - **Defensive JSON parsing:** the answer is parsed strictly as the requested
+    JSON shape; anything unreadable becomes a generic "could not be
+    understood" error in the pane — never a crash.
+  - **Debounce + cancel:** a request is sent about 1 second after typing
+    stops; whenever the text changes, any in-flight request is cancelled.
+  - **Clear errors:** invalid API key (401/403), no internet connection,
+    rate limit/quota reached (429), and a generic failure message — in plain
+    language. The API key is read only from the macOS Keychain and is never
+    logged (nor is the Authorization header). Without a stored key, no request
+    is made at all.
+  - The built-in Apple translation is a separate code path and is completely
+    unaffected by any AI error (guarded by a source-level test).
+- Code: new `AITranslationService.swift` (compiled into app and test targets):
+  `AITranslationMode` (the 1-2-words rule, pure), `AIPromptBuilder` (both
+  prompts, pure), `AITranslationParser` (defensive JSON parsing, pure),
+  `AIResponseHandler` (401/403/429/network/other error mapping, pure),
+  `AITransport`/`AITransportTask` protocols + real `URLSessionTransport`, the
+  `AITranslationServing` protocol, the real
+  `URLSessionAITranslationService` (POST `<base URL>/chat/completions`, key
+  from the Keychain only), and `DebouncedAITranslationService` (~1 s debounce,
+  cancels in-flight on text change). `project.pbxproj`: new file added to both
+  targets, `CURRENT_PROJECT_VERSION` 8 → 9 (version stays 1.2.2).
+- Tests: 13 new issue-#7 tests — the 1-2-words mode rule, both prompts' content
+  and JSON shape, word/sentence JSON parsing incl. code-fence stripping and
+  rejection of unparseable answers, the error mapping (401/403/429/network/
+  500/unparseable), no key → no request at all, the request shape (URL,
+  bearer key from the Keychain, model, prompt), task cancellation, debounce
+  firing once with in-flight cancel on text change, debounce cancel preventing
+  the request, and a source-level guard that the key is only read from the
+  Keychain (never UserDefaults, never hardcoded, never logged) and that the
+  Apple translation path does not reference the AI service. The bundle-version
+  test now expects 1.2.2 / build 9.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) pass —
+  **184 tests green, 0 failures** (171 previous + 13 new). The committed
+  `appcast.xml` announces 1.2.2 (build 9) with a valid EdDSA signature
+  (produced with `sign_update --ed-key-file` and verified with
+  `sign_update --verify`). The built Release .app's Info.plist carries
+  `CFBundleShortVersionString = 1.2.2` and `CFBundleVersion = 9`.
+- Release: GitHub Release **v1.2.2** assets `MacOSTranslator-v1.2.2.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml` were
+  replaced for build 9; `CHANGELOG.md` gained a "1.2.2 (build 9)" entry.
+  Actions workflow green on the push.
+- Owner should check next (using the replaced `v1.2.2` release asset
+  `MacOSTranslator-v1.2.2.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Nothing looks different — this issue only added the internal AI service
+     layer; the translator still has exactly two panes and the built-in Apple
+     translation works exactly as before, fully offline.
+  3. Menu bar menu bottom line and window title still read
+     **"MacOSTranslator 1.2.2 (build 9)"**.
+  4. On GitHub: release **`v1.2.2`** has the replaced zip and `appcast.xml`
+     assets (announcing build 9 with a valid signature); the Actions workflow
+     ran green; `CHANGELOG.md` has the 1.2.2 build 9 entry.
+
+## Previous issue: #6 — AI provider settings in Preferences (sub-issue of #5; no version bump, build 8)
 
 - Status: implemented and released as **v1.2.2 (build 8)** — re-release under
   the existing tag `v1.2.2` per the issue's instruction ("No version bump
