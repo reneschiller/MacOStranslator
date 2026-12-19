@@ -26,8 +26,9 @@ struct MacOSTranslatorApp: App {
         // M10: the title bar shows the version including the build number,
         // e.g. "MacOSTranslator 1.1.0 (build 3)" (read from the app bundle).
         Window(AppVersion.menuTitle(), id: "translator") {
-            TranslatorView()
-                .frame(minWidth: 700, minHeight: 360)
+            // Issue #8: the content wrapper sizes the window for two panes
+            // (~700 pt) or three panes with the AI pane (~1050 pt).
+            TranslatorWindowContent()
         }
 
         Window("Preferences", id: "preferences") {

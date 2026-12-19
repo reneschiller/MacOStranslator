@@ -173,3 +173,29 @@ First official release. Summarizes the completed milestones M1–M8:
   parent issue #5); released as a re-release under the existing tag `v1.2.2`
   with the next unique build number (9) — the release zip and signed
   `appcast.xml` were replaced and re-signed.
+
+### 1.2.2 (build 10) — 2026-12-19
+
+### Added
+- **Third AI pane in the translator window (issue #8, part of #5):** when an
+  AI provider is configured in Preferences (an API key is stored in the
+  Keychain) and the pane is switched on, the translator window shows a **third
+  pane on the right** with the AI translation; the window grows from about
+  700 to about 1050 pt wide and stays resizable, and its position is still
+  remembered. An **"AI" button** in the top bar shows or hides the pane, and
+  the choice is remembered across launches. The pane has a small header with
+  the provider and the selected model, a loading indicator while the answer is
+  on its way, and then either two stacked **"Casual"** and **"Professional"**
+  sections (for a sentence) or a **list of alternative translations with usage
+  notes** (for one or two words). Every part is selectable and has its own
+  copy button. When the AI provider reports a problem, a clear plain-language
+  message appears in the pane; with an empty source box the pane shows an
+  "AI translation appears here" placeholder. A small line under the pane
+  reminds you in plain language: "Sent to <provider> — not offline." The
+  built-in Apple translation is completely unchanged and still updates
+  instantly and fully offline, no matter what the AI pane does. Without a
+  stored API key there is no AI UI anywhere in the app.
+- No version bump for this sub-issue (the batch bump to 1.3.0 happens once at
+  parent issue #5); released as a re-release under the existing tag `v1.2.2`
+  with the next unique build number (10) — the release zip and signed
+  `appcast.xml` were replaced and re-signed.

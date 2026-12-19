@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.2.2) and
-        // CURRENT_PROJECT_VERSION (9) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 9.
+        // CURRENT_PROJECT_VERSION (10) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 10.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.2")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "9")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 9)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 9)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "10")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 10)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 10)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2505,9 +2505,14 @@ final class MacOSTranslatorTests: XCTestCase {
     /// when a key exists).
     func testNoKeyMeansNoAIPaneAnywhere() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        // Issue #8 changed this contract: the translator window now references
+        // the AI settings, but the AI pane must be gated on a stored key —
+        // without a key no AI UI may appear anywhere.
         let translator = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
-        XCTAssertFalse(translator.contains("AIProviderSettings"),
-                       "The translator window must not reference AI settings while no key exists (feature off)")
+        XCTAssertTrue(translator.contains("AIProviderSettings"),
+                      "The translator window owns the (optional) AI pane (issue #8)")
+        XCTAssertTrue(translator.contains("aiPane.isConfigured") && translator.contains("aiPane.showsPane"),
+                      "The AI pane must be gated on a configured API key and the user's toggle — without a key no AI UI exists")
         let app = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
         XCTAssertFalse(app.contains("AIProviderSettings"), "The app entry point must not reference AI settings")
     }
@@ -2834,6 +2839,306 @@ final class MacOSTranslatorTests: XCTestCase {
         let appleService = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslationService.swift"), encoding: .utf8)
         XCTAssertFalse(viewModel.contains("AITranslation") || appleService.contains("AITranslation"),
                        "the built-in Apple translation must be completely unaffected by (and independent of) the AI service")
+    }
+
+    // MARK: - Issue #8: third AI pane in the translator window
+
+    /// Mock AI service whose completions the test triggers by hand, so stale
+    /// answers can be delivered out of order.
+    final class ManualMockAIService: AITranslationServing, @unchecked Sendable {
+        private(set) var calls: [(text: String, source: String?, target: String)] = []
+        private(set) var completions: [@Sendable (Result<AITranslationResult, AITranslationError>) -> Void] = []
+        private(set) var cancelCalls = 0
+
+        func translate(text: String,
+                       from sourceLanguage: String?,
+                       to targetLanguage: String,
+                       completion: @escaping @Sendable (Result<AITranslationResult, AITranslationError>) -> Void) {
+            calls.append((text, sourceLanguage, targetLanguage))
+            completions.append(completion)
+        }
+
+        func cancelInFlight() { cancelCalls += 1 }
+    }
+
+    /// Creates an AIPaneViewModel backed by a throwaway UserDefaults suite, a
+    /// mock Keychain, a mock clipboard, and the given mock AI service.
+    @MainActor
+    private func makeTestAIPane(keychain: MockAIKeychain = MockAIKeychain(),
+                                service: any AITranslationServing,
+                                clipboard: MockClipboardWriter = MockClipboardWriter()) -> AIPaneViewModel {
+        AIPaneViewModel(aiSettings: makeTestAISettings(keychain: keychain),
+                        preferences: makeTestPreferences(),
+                        clipboard: clipboard,
+                        service: service)
+    }
+
+    /// Issue #8: the pane is shown only when an API key is stored AND the
+    /// user's toggle is on; the toggle defaults to on.
+    @MainActor
+    func testAIPaneVisibilityRequiresKeyAndToggle() {
+        let keychain = MockAIKeychain()
+        let pane = makeTestAIPane(keychain: keychain, service: MockAIService())
+        XCTAssertFalse(pane.isConfigured)
+        XCTAssertFalse(pane.showsPane, "no key -> the pane is never shown, even with the toggle on")
+        XCTAssertTrue(pane.preferences.aiPaneVisible, "the show/hide toggle defaults to on")
+
+        try? keychain.saveAPIKey("sk-test")
+        pane.aiSettings.refreshHasStoredAPIKey()
+        XCTAssertTrue(pane.isConfigured)
+        XCTAssertTrue(pane.showsPane, "key stored + toggle on -> pane shown")
+
+        pane.togglePane()
+        XCTAssertFalse(pane.preferences.aiPaneVisible)
+        XCTAssertFalse(pane.showsPane, "toggle off hides the pane even with a key")
+    }
+
+    /// Issue #8: the show/hide choice is persisted (survives a relaunch) and
+    /// "Reset to defaults" leaves it unchanged, like launch at login.
+    @MainActor
+    func testAIPaneTogglePersistsAcrossReload() {
+        let suite = UserDefaults(suiteName: "MacOSTranslatorAIPane-\(UUID().uuidString)")!
+        let preferences = Preferences(defaults: suite)
+        XCTAssertTrue(preferences.aiPaneVisible, "default: the AI pane is on")
+        preferences.aiPaneVisible = false
+        let reloaded = Preferences(defaults: suite)
+        XCTAssertFalse(reloaded.aiPaneVisible, "the toggle must survive a relaunch")
+        preferences.resetToDefaults()
+        XCTAssertFalse(preferences.aiPaneVisible,
+                       "Reset to defaults must leave the AI pane toggle unchanged")
+    }
+
+    /// Issue #8: changing the inputs sends a request with the text and the
+    /// language names, shows a loading state, and stores the answer.
+    @MainActor
+    func testAIPaneRequestsOnInputChangeAndStoresResult() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let service = MockAIService()
+        service.result = .success(.sentence(casual: "Hi", professional: "Dear Sir or Madam"))
+        let pane = makeTestAIPane(keychain: keychain, service: service)
+
+        pane.update(sourceText: "Hello world, how are you?", sourceLanguage: .english, targetLanguage: .german)
+        XCTAssertTrue(pane.isLoading, "a loading indicator must show while waiting")
+        XCTAssertEqual(service.calls.count, 1)
+        XCTAssertEqual(service.calls[0].text, "Hello world, how are you?")
+        XCTAssertEqual(service.calls[0].source, "English")
+        XCTAssertEqual(service.calls[0].target, "German")
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertFalse(pane.isLoading)
+        XCTAssertEqual(pane.result, .sentence(casual: "Hi", professional: "Dear Sir or Madam"))
+        XCTAssertNil(pane.errorMessage)
+    }
+
+    /// Issue #8: an empty source clears the pane immediately and sends no
+    /// request (and cancels any in-flight one).
+    @MainActor
+    func testAIPaneEmptySourceClearsAndSendsNothing() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let service = MockAIService()
+        let pane = makeTestAIPane(keychain: keychain, service: service)
+        pane.update(sourceText: "Haus", sourceLanguage: .german, targetLanguage: .english)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNotNil(pane.result)
+
+        pane.update(sourceText: "   ", sourceLanguage: .german, targetLanguage: .english)
+        XCTAssertEqual(service.calls.count, 1, "empty source must not send a request")
+        XCTAssertEqual(service.cancelCalls, 2, "each update cancels the in-flight request first")
+        XCTAssertNil(pane.result)
+        XCTAssertNil(pane.errorMessage)
+        XCTAssertFalse(pane.isLoading)
+    }
+
+    /// Issue #8: a hidden pane (no key) never sends requests.
+    @MainActor
+    func testAIPaneHiddenSendsNoRequests() {
+        let service = MockAIService()
+        let pane = makeTestAIPane(service: service) // no key stored
+        pane.update(sourceText: "Haus", sourceLanguage: .german, targetLanguage: .english)
+        XCTAssertTrue(service.calls.isEmpty)
+        XCTAssertFalse(pane.isLoading)
+        XCTAssertNil(pane.result)
+    }
+
+    /// Issue #8: an AI error shows the service layer's plain-language message
+    /// in the pane and clears the previous answer.
+    @MainActor
+    func testAIPaneErrorShowsPlainMessage() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let service = MockAIService()
+        service.result = .failure(.invalidAPIKey)
+        let pane = makeTestAIPane(keychain: keychain, service: service)
+        pane.update(sourceText: "Haus", sourceLanguage: .german, targetLanguage: .english)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNil(pane.result)
+        XCTAssertEqual(pane.errorMessage, (AITranslationError.invalidAPIKey as LocalizedError).errorDescription)
+        XCTAssertFalse(pane.isLoading)
+    }
+
+    /// Issue #8: a late answer for an older request is dropped, so the pane
+    /// never shows a stale result after the text changed.
+    @MainActor
+    func testAIPaneStaleResponseIsDropped() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let service = ManualMockAIService()
+        let pane = makeTestAIPane(keychain: keychain, service: service)
+        pane.update(sourceText: "Haus", sourceLanguage: .german, targetLanguage: .english)
+        pane.update(sourceText: "Hallo Welt", sourceLanguage: .german, targetLanguage: .english)
+        XCTAssertEqual(service.calls.count, 2)
+
+        // The answer for the FIRST request arrives last — it must be dropped.
+        service.completions[1](.success(.sentence(casual: "new", professional: "new formal")))
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(pane.result, .sentence(casual: "new", professional: "new formal"))
+        service.completions[0](.success(.sentence(casual: "stale", professional: "stale formal")))
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(pane.result, .sentence(casual: "new", professional: "new formal"),
+                       "a stale answer must not overwrite the newer one")
+    }
+
+    /// Issue #8: sentence mode maps to two stacked labeled sections, Casual
+    /// and Professional, each with its own copy target.
+    @MainActor
+    func testAIPaneSentenceModeSections() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let service = MockAIService()
+        service.result = .success(.sentence(casual: "Hi there", professional: "Dear Sir or Madam"))
+        let pane = makeTestAIPane(keychain: keychain, service: service)
+        pane.update(sourceText: "Hello, how are you?", sourceLanguage: .english, targetLanguage: .german)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let sections = pane.sections
+        XCTAssertEqual(sections.map(\.label), ["Casual", "Professional"])
+        XCTAssertEqual(sections.map(\.text), ["Hi there", "Dear Sir or Madam"])
+        XCTAssertEqual(sections.map(\.copyTarget), [.casual, .professional])
+        XCTAssertTrue(sections.allSatisfy { $0.usage == nil })
+    }
+
+    /// Issue #8: word mode (1-2 words) maps to a list of alternatives, each
+    /// row showing the translation plus its usage note.
+    @MainActor
+    func testAIPaneWordModeAlternativeRows() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let service = MockAIService()
+        service.result = .success(.wordAlternatives([
+            AIWordAlternative(translation: "house", usage: "standard"),
+            AIWordAlternative(translation: "home", usage: "more personal, informal"),
+        ]))
+        let pane = makeTestAIPane(keychain: keychain, service: service)
+        pane.update(sourceText: "Haus", sourceLanguage: .german, targetLanguage: .english)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let sections = pane.sections
+        XCTAssertEqual(sections.map(\.text), ["house", "home"])
+        XCTAssertEqual(sections.map(\.usage), ["standard", "more personal, informal"])
+        XCTAssertEqual(sections.map(\.copyTarget), [.alternative(0), .alternative(1)])
+    }
+
+    /// Issue #8: each section's Copy button puts exactly that part on the
+    /// clipboard.
+    @MainActor
+    func testAIPaneCopyWritesTheSectionText() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let clipboard = MockClipboardWriter()
+        let service = MockAIService()
+        service.result = .success(.sentence(casual: "Hi", professional: "Dear Sir or Madam"))
+        let pane = makeTestAIPane(keychain: keychain, service: service, clipboard: clipboard)
+        pane.update(sourceText: "Hello", sourceLanguage: .english, targetLanguage: .german)
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        pane.copy(.casual)
+        XCTAssertEqual(clipboard.copied, ["Hi"])
+        XCTAssertEqual(pane.copiedTarget, .casual)
+        pane.copy(.professional)
+        XCTAssertEqual(clipboard.copied, ["Hi", "Dear Sir or Madam"])
+
+        // Word mode: copying an alternative copies the translation, not the note.
+        service.result = .success(.wordAlternatives([AIWordAlternative(translation: "house", usage: "standard")]))
+        pane.update(sourceText: "Haus", sourceLanguage: .german, targetLanguage: .english)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        pane.copy(.alternative(0))
+        XCTAssertEqual(clipboard.copied.last, "house")
+
+        // Nothing to copy without a result.
+        let emptyPane = makeTestAIPane(keychain: keychain, service: MockAIService(), clipboard: clipboard)
+        emptyPane.copy(.casual)
+        XCTAssertEqual(clipboard.copied.count, 3, "copying without a result must do nothing")
+    }
+
+    /// Issue #8: the default window width is ~700 pt with two panes and ~1050
+    /// pt with the AI pane shown.
+    func testAIPaneLayoutWidths() {
+        XCTAssertEqual(AIPaneLayout.width(paneVisible: false), 700)
+        XCTAssertEqual(AIPaneLayout.width(paneVisible: true), 1050)
+    }
+
+    /// Issue #8: the pane header shows provider + model; the privacy line is
+    /// plain language and names the provider.
+    @MainActor
+    func testAIPaneHeaderAndPrivacyLine() {
+        let settings = makeTestAISettings()
+        settings.preset = .openRouter
+        settings.model = "some-model"
+        let pane = AIPaneViewModel(aiSettings: settings,
+                                  preferences: makeTestPreferences(),
+                                  clipboard: MockClipboardWriter(),
+                                  service: MockAIService())
+        XCTAssertEqual(pane.providerName, "OpenRouter")
+        XCTAssertEqual(pane.headerLine, "OpenRouter · some-model")
+        settings.model = ""
+        XCTAssertEqual(pane.headerLine, "OpenRouter", "without a model the header shows only the provider")
+        XCTAssertEqual(AIPaneViewModel.privacyLine(provider: pane.providerName), "Sent to OpenRouter — not offline.")
+    }
+
+    /// Issue #8: the settings-backed default service reads the provider
+    /// settings at request time; without a key it answers "no API key" and
+    /// never touches the network.
+    @MainActor
+    func testAIPaneDefaultServiceNeedsAKey() async {
+        let keychain = MockAIKeychain() // no key
+        let settings = makeTestAISettings(keychain: keychain)
+        let service = SettingsBackedAITranslationService(settings: settings)
+        let box = ResultBox()
+        service.translate(text: "Haus", from: "German", to: "English") { box.result = $0 }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(box.result, .failure(.noAPIKey))
+    }
+
+    /// Issue #8 source-level guard: the translator window really renders the
+    /// third pane — gated on the configured key and toggle, with the AI
+    /// toolbar toggle, header, loading indicator, error message, placeholder,
+    /// selectable sections with copy buttons, the privacy line, and the
+    /// window-width switch; the labels and privacy wording live in the pane
+    /// view model file.
+    func testAIPaneIsWiredInTheTranslatorView() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("if aiPane.isConfigured"), "the AI toggle must exist only when a key is stored")
+        XCTAssertTrue(view.contains("aiPane.togglePane()"), "the AI show/hide toggle must be wired")
+        XCTAssertTrue(view.contains("if aiPane.showsPane"), "the third pane must be gated on key + toggle")
+        XCTAssertTrue(view.contains("AIPaneView(pane: aiPane"), "the third pane must be rendered")
+        XCTAssertTrue(view.contains("pane.headerLine"), "the header must show provider + model")
+        XCTAssertTrue(view.contains("pane.isLoading") && view.contains("ProgressView"), "a loading indicator must show while waiting")
+        XCTAssertTrue(view.contains("pane.errorMessage"), "AI errors must show in the pane")
+        XCTAssertTrue(view.contains("AI translation appears here"), "empty source must show the placeholder")
+        XCTAssertTrue(view.contains("textSelection(.enabled)"), "the AI texts must be selectable")
+        XCTAssertTrue(view.contains("pane.copy(section.copyTarget)"), "each section must have a copy button")
+        XCTAssertTrue(view.contains("AIPaneViewModel.privacyLine(provider: pane.providerName)"), "the privacy line must sit under the pane")
+        XCTAssertTrue(view.contains("AIPaneLayout.width(paneVisible:"), "toggling must resize the window between ~700 and ~1050 pt")
+        XCTAssertTrue(view.contains("aiPane.update(sourceText:"), "the pane must follow the source text and languages")
+
+        let paneModel = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AIPaneViewModel.swift"), encoding: .utf8)
+        XCTAssertTrue(paneModel.contains("\"Casual\"") && paneModel.contains("\"Professional\""),
+                      "sentence mode must have Casual and Professional sections")
+        XCTAssertTrue(paneModel.contains("\"Sent to \\(provider) — not offline.\""),
+                      "the privacy line must use the plain-language wording from the issue")
+
+        let app = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
+        XCTAssertTrue(app.contains("TranslatorWindowContent()"), "the window must size itself for two or three panes")
     }
 
 }

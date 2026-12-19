@@ -9,6 +9,9 @@ import AppKit
 /// button, Copy button, auto-selected result after a shortcut-triggered
 /// translation, remembered window position, character count, and clear error
 /// states (unsupported language, missing model, missing permission hint).
+/// Issue #8 (sub-issue of #5): when an AI provider is configured (API key in
+/// the Keychain) and the user's toggle is on, a third equal pane on the right
+/// shows the AI translation; an "AI" button in the top bar shows/hides it.
 struct TranslatorView: View {
     @StateObject private var viewModel = TranslatorViewModel(
         service: SystemTranslationService(),
@@ -19,6 +22,9 @@ struct TranslatorView: View {
     )
     // M7 owner acceptance: the pane font size follows this preference live.
     @ObservedObject private var preferences = Preferences.shared
+    // Issue #8: the optional third (AI) pane and its configured state.
+    @StateObject private var aiSettings = AIProviderSettings.shared
+    @StateObject private var aiPane = AIPaneViewModel()
 
     /// Point size applied to both text panes.
     private var paneFontSize: Double { preferences.paneFontSize.pointSize }
@@ -80,6 +86,20 @@ struct TranslatorView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
+
+                // Issue #8: show/hide toggle for the third (AI) pane. Only
+                // offered when an AI provider is configured (API key stored);
+                // without a key there is no AI UI anywhere.
+                if aiPane.isConfigured {
+                    Button {
+                        aiPane.togglePane()
+                    } label: {
+                        Label("AI", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(aiPane.showsPane ? .accentColor : .gray)
+                    .help("Show or hide the AI translation pane")
+                }
             }
 
             // M6 acceptance: explicit, slightly bolder divider between the two
@@ -197,6 +217,20 @@ struct TranslatorView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.leading, 8)
+
+                // Issue #8: the optional third (AI) pane, separated by the same
+                // 2 pt divider. Three equal panes when shown.
+                if aiPane.showsPane {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(width: 2)
+
+                    AIPaneView(pane: aiPane,
+                               fontSize: paneFontSize,
+                               isSourceEmpty: viewModel.sourceText.isEmpty)
+                        .frame(maxWidth: .infinity)
+                        .padding(.leading, 8)
+                }
             }
 
             // M6: remembers the window position across launches.
@@ -207,6 +241,146 @@ struct TranslatorView: View {
         // M7: history sheet with the last 20 translations.
         .sheet(isPresented: $viewModel.showsHistory) {
             HistoryView(viewModel: viewModel)
+        }
+        // Issue #8: keep the AI pane in sync with the source text and the
+        // languages, and re-check whether an API key is stored when the
+        // window appears (the key may have been added or removed in
+        // Preferences while this window was closed).
+        .onAppear {
+            aiSettings.refreshHasStoredAPIKey()
+            pushInputsToAIPane()
+        }
+        .onChange(of: viewModel.sourceText) { _ in pushInputsToAIPane() }
+        .onChange(of: viewModel.sourceLanguage) { _ in pushInputsToAIPane() }
+        .onChange(of: viewModel.targetLanguage) { _ in pushInputsToAIPane() }
+        .onChange(of: viewModel.detectedLanguage) { _ in pushInputsToAIPane() }
+        .onChange(of: aiSettings.hasStoredAPIKey) { _ in pushInputsToAIPane() }
+        // Issue #8: when the AI pane is shown or hidden, the window grows to
+        // ~1050 pt (three panes) or returns to ~700 pt (two panes). The
+        // position and height are kept; a saved frame is still restored by
+        // the WindowGeometryObserver above.
+        .onChange(of: aiPane.showsPane) { visible in
+            DispatchQueue.main.async {
+                guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "translator" }) else { return }
+                var frame = window.frame
+                frame.size.width = AIPaneLayout.width(paneVisible: visible)
+                window.setFrame(frame, display: true)
+            }
+        }
+    }
+
+    /// Issue #8: hands the current source text and languages to the AI pane.
+    private func pushInputsToAIPane() {
+        aiPane.update(sourceText: viewModel.sourceText,
+                      sourceLanguage: viewModel.sourceLanguage ?? viewModel.detectedLanguage,
+                      targetLanguage: viewModel.targetLanguage)
+    }
+}
+
+/// Issue #8: the window content wrapper that sizes the translator window for
+/// two panes (~700 pt) or three panes (~1050 pt), depending on whether the AI
+/// pane is shown. Kept in this file so the app entry point stays free of AI
+/// references.
+struct TranslatorWindowContent: View {
+    @ObservedObject private var preferences = Preferences.shared
+    @StateObject private var aiSettings = AIProviderSettings.shared
+
+    private var aiPaneShown: Bool {
+        aiSettings.isConfigured && preferences.aiPaneVisible
+    }
+
+    var body: some View {
+        TranslatorView()
+            .frame(minWidth: AIPaneLayout.twoPaneWidth,
+                   idealWidth: AIPaneLayout.width(paneVisible: aiPaneShown),
+                   minHeight: 360,
+                   idealHeight: 360)
+    }
+}
+
+/// Issue #8: the third pane of the translator window — the AI translation.
+/// Header line with provider + model; a loading indicator while waiting; in
+/// sentence mode two stacked labeled sections ("Casual", "Professional"),
+/// in word mode a list of alternatives with usage notes; each selectable with
+/// its own copy button; on error the plain-language message; on empty source
+/// a placeholder; and a privacy line underneath.
+struct AIPaneView: View {
+    @ObservedObject var pane: AIPaneViewModel
+    let fontSize: Double
+    let isSourceEmpty: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            // Header: provider + selected model, small and unobtrusive.
+            Text(pane.headerLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                    )
+                if pane.isLoading {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let error = pane.errorMessage {
+                    ScrollView {
+                        Text(error)
+                            .font(.system(size: fontSize))
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .padding(8)
+                    }
+                } else if isSourceEmpty {
+                    Text("AI translation appears here")
+                        .font(.system(size: fontSize))
+                        .foregroundStyle(.tertiary)
+                        .padding(.leading, 8)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(pane.sections) { section in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 4) {
+                                        Text(section.label)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
+                                            pane.copy(section.copyTarget)
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                        .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
+                                        .help("Copy this part of the AI translation")
+                                    }
+                                    Text(section.text)
+                                        .font(.system(size: fontSize))
+                                        .textSelection(.enabled)
+                                    if let usage = section.usage {
+                                        Text(usage)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .textSelection(.enabled)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(8)
+                    }
+                }
+            }
+
+            // Privacy reminder in plain language, under the third pane.
+            Text(AIPaneViewModel.privacyLine(provider: pane.providerName))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 }

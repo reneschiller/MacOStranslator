@@ -22,7 +22,98 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #7 — AI service layer (sub-issue of #5; no version bump, build 9)
+## Current issue: #8 — third AI pane in the translator window (sub-issue of #5; no version bump, build 10)
+
+- Status: implemented and released as **v1.2.2 (build 10)** — re-release under
+  the existing tag `v1.2.2` per the issue's instruction ("No version bump
+  here — the batch version bump (v1.3.0) happens once at the parent issue
+  #5; during work only the build number increases") and SPEC.md section 13.
+- What changed (plain language): when an AI provider is configured in
+  Preferences (an API key is stored in the Keychain) and the pane is switched
+  on, the translator window now shows a **third pane on the right** with the
+  AI translation. The window grows from about 700 to about 1050 pt wide (it
+  stays resizable and still remembers its position), and an **"AI" button** in
+  the top bar shows or hides the pane — the choice is remembered across
+  launches (default: on; "Reset to defaults" does not touch it). The pane has
+  a small header with the provider and the selected model, shows a loading
+  indicator while the answer is on its way, and then shows either two stacked
+  **Casual** and **Professional** sections (for a sentence) or a **list of
+  alternative translations with usage notes** (for one or two words). Every
+  part is selectable and has its own copy button. AI errors appear as a clear
+  plain-language message inside the pane; with an empty source box the pane
+  shows "AI translation appears here". A small line under the pane reads
+  "Sent to <provider> — not offline." The two Apple panes are completely
+  unchanged and update instantly — the AI pane never blocks them. Without a
+  stored API key there is no AI UI anywhere in the app.
+- Code: new `AIPaneViewModel.swift` (compiled into app and test targets):
+  `AIPaneLayout` (window widths 700/1050), `AIPaneDisplaySection`/
+  `AIPaneCopyTarget` (the labeled, copyable sections of the pane),
+  `SettingsBackedAITranslationService` (reads provider/base URL/model at
+  request time, so Preferences changes apply live), and the
+  `@MainActor AIPaneViewModel` (visibility = key configured AND toggle on,
+  debounced requests through the issue-#7 service, stale-answer guard,
+  empty-source clearing, per-section copy, plain-language error display).
+  `TranslatorView.swift`: the "AI" toggle button (only when configured), the
+  third pane (`AIPaneView`: header, spinner, sections/alternatives with copy
+  buttons, error, placeholder, privacy line), live sync of source text and
+  languages into the pane, and the window resize between ~700/~1050 pt;
+  `TranslatorWindowContent` sizes the window for two or three panes.
+  `Preferences.swift`: new persisted `aiPaneVisible` toggle (default on, not
+  reset by "Reset to defaults"). `MacOSTranslatorApp.swift` uses
+  `TranslatorWindowContent`. `project.pbxproj`: new file added to both
+  targets, `CURRENT_PROJECT_VERSION` 9 → 10 (version stays 1.2.2).
+- Tests: 14 new issue-#8 tests — visibility requires key + toggle (default
+  on), toggle persistence across relaunch and reset leaving it unchanged,
+  request on input change with language names + loading state + stored
+  result, empty source clears and sends nothing (in-flight cancelled), hidden
+  pane sends no requests, plain-language error display, stale answers dropped,
+  sentence-mode sections (Casual/Professional), word-mode alternative rows
+  with usage notes, per-section copy to the clipboard, window widths
+  700/1050, header + privacy-line wording, the settings-backed default service
+  answering "no API key" without network, and a source-level guard that the
+  translator view really wires the gated pane (toggle, header, spinner,
+  error, placeholder, selectable copyable sections, privacy line, window
+  resize). The issue-#6 guard was updated to the new contract (the window now
+  references the AI settings but must gate the pane on a stored key); the
+  bundle-version test now expects 1.2.2 / build 10.
+- Verification: `xcodebuild build` (Release) passes — **BUILD SUCCEEDED**. Full
+  test suite via `xcrun xctest` on the Release test bundle: **198 tests green,
+  0 failures** (184 previous + 14 new; the previously failing appcast test is
+  green again after the appcast refresh). The committed `appcast.xml`
+  announces 1.2.2 (build 10) with a valid EdDSA signature (produced with
+  `sign_update --ed-key-file` and verified with `sign_update --verify`). The
+  built Release .app's Info.plist carries `CFBundleShortVersionString = 1.2.2`
+  and `CFBundleVersion = 10`.
+- Release: GitHub Release **v1.2.2** assets `MacOSTranslator-v1.2.2.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml` were
+  replaced for build 10; `CHANGELOG.md` gained a "1.2.2 (build 10)" entry;
+  SPEC.md sections 4 and 5 document the third pane. Actions workflow green on
+  the push.
+- Owner should check next (using the replaced `v1.2.2` release asset
+  `MacOSTranslator-v1.2.2.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Without an API key: the translator has exactly **two panes** and no AI
+     UI anywhere.
+  3. Preferences → AI translation → save a key → the translator window gains
+     an **"AI" button** in the top bar and a **third pane**; the window is
+     wider (~1050 pt). Click "AI" → back to two panes (~700 pt); quit and
+     relaunch → the choice is remembered.
+  4. Type a sentence → the third pane shows stacked **Casual** and
+     **Professional** sections, each with a working **Copy** button; while
+     waiting, a loading indicator shows and the Apple translation is instant
+     as before.
+  5. Type 1–2 words → the pane shows the **alternatives list with usage
+     notes** and per-row copy buttons.
+  6. With a wrong key → a clear message appears in the third pane; the Apple
+     translation is unaffected.
+  7. The line under the third pane reads "Sent to <provider> — not offline."
+  8. Menu bar menu bottom line and window title still read
+     **"MacOSTranslator 1.2.2 (build 10)"**.
+  9. On GitHub: release **`v1.2.2`** has the replaced zip and `appcast.xml`
+     assets (announcing build 10 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.2.2 build 10 entry.
+
+## Previous issue: #7 — AI service layer (sub-issue of #5; no version bump, build 9)
 
 - Status: implemented and released as **v1.2.2 (build 9)** — re-release under
   the existing tag `v1.2.2` per the issue's instruction ("No version bump

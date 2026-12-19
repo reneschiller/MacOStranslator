@@ -74,6 +74,9 @@ final class Preferences: ObservableObject {
         static let paneFontSize = "paneFontSize"
         static let spellCheckingEnabled = "spellCheckingEnabled"
         static let autocorrectionEnabled = "autocorrectionEnabled"
+        // Issue #8: whether the optional third (AI) pane is shown in the
+        // translator window. Only ever visible when an AI API key is stored.
+        static let aiPaneVisible = "aiPaneVisible"
         static let triggerShortcutKey = "triggerShortcutKey"
         static let triggerShortcutModifiers = "triggerShortcutModifiers"
         // Legacy keys from the first M4 build (hardware key code based).
@@ -159,6 +162,13 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(autocorrectionEnabled, forKey: Keys.autocorrectionEnabled) }
     }
 
+    /// Whether the optional third (AI) pane is shown in the translator window
+    /// (issue #8, default: on). The pane is only ever visible when an AI API
+    /// key is stored; this toggle is the user's show/hide choice.
+    @Published var aiPaneVisible: Bool {
+        didSet { defaults.set(aiPaneVisible, forKey: Keys.aiPaneVisible) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
@@ -192,6 +202,12 @@ final class Preferences: ObservableObject {
             self.spellCheckingEnabled = defaults.bool(forKey: Keys.spellCheckingEnabled)
         }
         self.autocorrectionEnabled = defaults.bool(forKey: Keys.autocorrectionEnabled)
+        // Absent key means the default: the AI pane is shown (when configured).
+        if defaults.object(forKey: Keys.aiPaneVisible) == nil {
+            self.aiPaneVisible = true
+        } else {
+            self.aiPaneVisible = defaults.bool(forKey: Keys.aiPaneVisible)
+        }
     }
 
     /// The source language the translator should use: nil means auto-detect.
@@ -216,6 +232,10 @@ final class Preferences: ObservableObject {
     static var defaultSpellCheckingEnabled: Bool { true }
     /// Issue #2: automatic spelling correction defaults to off.
     static var defaultAutocorrectionEnabled: Bool { false }
+    /// Issue #8: the AI pane is shown by default (when an API key is stored).
+    /// "Reset to defaults" deliberately leaves this toggle unchanged, like the
+    /// launch-at-login toggle and the stored AI API key.
+    static var defaultAIPaneVisible: Bool { true }
 
     /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
     /// Preferences). Order matters: the source mode is set to auto-detect
