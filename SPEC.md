@@ -117,33 +117,9 @@ Layout modeled on DeepL / Google Translate:
 - Translation quality = Apple system quality, not DeepL quality. This is accepted in exchange for full offline operation.
 - The trigger intercepts keyboard events system-wide; the first press always passes through (the user's normal copy still works), and only the second press within the 500 ms window is swallowed.
 
-## 9. MVP Milestones (one agent task each)
+## 9. Development Phases
 
-Each milestone is one small, testable task for the agentic loop. Do not start the next before the current one is reviewed and running.
-
-1. **M1 — Skeleton:** Xcode project named **MacOSTranslator** (SwiftUI, macOS 15), menu bar app with an empty two-pane window, test target, and a GitHub Actions workflow that runs build + tests on every push. Builds with `xcodebuild` and runs.
-2. **M2 — Manual translation:** source/target text panes, language dropdowns (hardcoded supported list), TranslationSession integration, auto-detect source, translate button.
-3. **M3 — Preferences:** Settings scene with target language, source mode, fallback language, launch at login; persisted via AppStorage. The fixed source language cannot be set equal to the preferred target language. Defaults: preferred target English, fallback German, source auto-detect, trigger double Cmd+C (kept in sync with the Preferences table in section 5).
-4. **M4 — Global shortcut:** CGEventTap double-press detection with recordable chord (default double Cmd+C), 500 ms window, pass-through/swallow behavior, Accessibility permission flow with first-run explanation.
-5. **M5 — Text capture:** read clipboard on trigger, detect clipboard change (silently ignore if unchanged), fill source box, translate automatically into preferred target.
-6. **M6 — Polish:** copy button, auto-select result, swap button, window position memory, character count, error states (unsupported language, missing model, missing permission).
-7. **M7 — Should-haves:** always-on-top option, history (SwiftData), recordable shortcut.
-8. **M8 — Release versioning & update convenience:**
-   - Set the app version to **1.0.0** (`MARKETING_VERSION` in the Xcode project) and a build number (`CURRENT_PROJECT_VERSION`). The menu bar menu shows the version at its bottom, e.g. "MacOSTranslator 1.0.0".
-   - From now on releases are tagged **semantically**: `v1.0.0`, `v1.0.1`, `v1.1.0` (PATCH for bugfixes, MINOR for features). The GitHub tag must always match the app version. Create `CHANGELOG.md` at the repo root with a "1.0.0" entry summarizing the completed milestones. M8's release is tagged `v1.0.0` (the first official release; the `m1`–`m7` tags remain as history).
-   - **Install-Update.command**: a double-clickable script shipped inside every release zip. On double-click it must: unpack the accompanying app, remove the macOS quarantine attribute (`xattr -d com.apple.quarantine`) so the app opens without the Gatekeeper security warning, replace the existing app in `/Applications`, check whether the Accessibility permission is still granted (print a clear hint where to grant it if not), and launch the new version.
-   - **README.md** at the repo root, in English, understandable without programming knowledge, opening with the install/update instructions as a clearly emphasized first section (**STEP 1:** unzip the release and double-click "Install-Update.command" — do not double-click the app directly). It covers: step-by-step install and update via Install-Update.command; what the app is and its current status; first launch (Accessibility permission, language model download); where things live (SPEC.md, PROGRESS.md, CHANGELOG.md, Releases); troubleshooting (security warning and that the script removes it, Accessibility permission lost after an update, app does not start, manual fallback); and the versioning scheme (what MAJOR.MINOR.PATCH means).
-   - Every release zip contains the app, Install-Update.command, and the README.md.
-   - Verification: `xcodebuild build` and full test suite pass; script logic verified with tests where possible (argument handling, quarantine removal on a dummy file).
-9. **M9 — Automatic updates via the Sparkle framework:**
-   - Integrate **Sparkle 2** (the standard macOS update framework) via Swift Package Manager. Do NOT build a custom update downloader; use Sparkle for checking, downloading, and installing updates.
-   - **Update feed:** every release gets an `appcast.xml` describing the new version, published at a stable URL reachable by the app (repo-hosted file or release attachment). The release process generates the appcast with Sparkle's generate_appcast tooling as part of creating a release.
-   - **Update signing:** generate a Sparkle EdDSA update key pair. The PUBLIC key is embedded in the app (`SUPublicEDKey`). The PRIVATE key is stored ONLY outside the repository (e.g. the owner's macOS Keychain or a local file excluded via `.gitignore`) — it must NEVER be committed to the repo. The release process signs each update with it. The README documents for the owner where the private key lives and that a private backup copy must be kept; losing it means updates can no longer be signed.
-   - Preferences get an **"Updates"** section using Sparkle's standard options: "Check for updates automatically" (default: on; Sparkle's default check interval), "Install updates automatically" (default: on), and a "Check for updates now" button. Sparkle shows its standard update dialog when an update is found.
-   - Sparkle-installed updates arrive without browser quarantine, so they install without Gatekeeper warnings. Install-Update.command remains the documented path for first install and as manual fallback. Update the README's install section accordingly (automatic updates, what the owner must keep safe — the private update key — and troubleshooting incl. manual fallback).
-   - Tests where the surface allows: preferences wiring to Sparkle, feed URL configuration, presence of the public key and correct Info.plist settings; the full existing suite stays green.
-   - M9 is released as `v1.1.0` with a CHANGELOG.md line.
-10. **M10 — Version display everywhere:** show the app version **including the build number** in all three places: (a) the menu bar menu's bottom line, e.g. "MacOSTranslator 1.1.0 (build 3)"; (b) the translator window's title bar, e.g. "MacOSTranslator 1.1.0 (build 3)"; (c) the Preferences → Updates section, which shows the **current version** (version + build) and the **newest available version** from the update feed when one is available. Tests cover the version-string formatting (version + build from the app bundle).
+The **milestone phase (M1–M10) is complete**: the app is built, tested, and released (see CHANGELOG.md and the GitHub Releases). All ongoing work is organized as **GitHub Issues** — see section 16 ("Issue-based workflow") for the backlog rules, per-issue versioning, and the standard session prompt.
 
 ## 10. Testing Strategy
 
@@ -151,14 +127,9 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 
 - **Framework:** XCTest, built into Xcode. The agent runs `xcodebuild test` headless in every task; a GitHub Actions workflow (macOS runner) additionally runs build + tests on every push, so regressions surface even outside agent sessions.
 - **Testable by design:** the three system-dependent parts — translation engine (`TranslationSession`), keyboard trigger (`CGEventTap`), clipboard capture — are each wrapped behind a small Swift protocol. The app uses the real implementations; tests use mocks. This is what makes the app automatically testable at all.
-- **Unit tests per milestone:**
-  - M2: supported-language list/filtering, mock translation service, auto-translate debounce timing
-  - M3: preference defaults, persistence, round-trip save/load
-  - M4: double-press state machine (presses inside/outside the 500 ms window; first passes through; second swallowed and triggers; chord matching)
-  - M5: clipboard change detection, "no change → no action", capture pipeline with mocked pasteboard
-  - M6: error-state mapping (unsupported language, missing model, missing permission)
+- **Unit tests per issue:** each issue adds tests for the behavior it changes (mocked translation service, preference persistence, double-press state machine, clipboard change detection, error-state mapping, …).
 - **UI smoke test:** one automated UI test launches the app, opens the translator window from the menu bar icon, and types text into the source field.
-- **Not automatically testable (accepted):** real keyboard events, the real Accessibility permission prompt, and real on-device translation models. These are covered by the manual acceptance checklist below, run by the owner after each milestone.
+- **Not automatically testable (accepted):** real keyboard events, the real Accessibility permission prompt, and real on-device translation models. These are covered by the issue's acceptance checklist, run by the owner after each release.
 - **Visual feedback loop:** when the window looks wrong, the owner takes a screenshot and pastes it into the agent session as feedback. The agent reads images; this is the strongest quality loop for GUI work that automated tests cannot cover.
 - **Definition of Done for every task:** `xcodebuild build` and `xcodebuild test` pass, the app launches, the owner has clicked through the changed behavior, and this spec is updated if behavior changed.
 
@@ -177,20 +148,20 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 ## 12. Working Rules for the Agent
 
 - Always build with `xcodebuild` and run tests before declaring a task done.
-- One milestone per task; never change code outside the current task.
-- Every milestone runs in a **fresh agent session**. The session starts by reading `SPEC.md` and `PROGRESS.md`; the repo is the only memory, chats are disposable.
-- Keep a `PROGRESS.md` in the repo root: current milestone, status, known issues, what the owner should check next. Update it at the end of every milestone.
-- After each task: update this spec if behavior changed, commit with a clear message, push to the private GitHub repo.
+- One issue per session; never change code outside the current issue.
+- Every issue runs in a **fresh agent session**. The session starts by reading `SPEC.md`, `PROGRESS.md`, and the GitHub issue; the repo is the only memory, chats are disposable.
+- Keep a `PROGRESS.md` in the repo root: current issue, status, known issues, what the owner should check next. Update it at the end of every issue.
+- After each issue: update this spec if behavior changed, commit with a clear message, push to the GitHub repo.
 - Explain every change in plain, non-technical language for review.
 
 ## 13. Builds, Releases & Owner Testing
 
-- After every completed milestone the agent builds the standalone app (`xcodebuild -configuration Release`), attaches it as a zip to a GitHub Release, and states in plain language what changed.
-- **Release tags:** the milestone tags `m1`–`m7` remain as history. From v1.0.0 on, releases are tagged **semantically** (`v1.0.0`, `v1.0.1`, `v1.1.0`; PATCH for bugfixes, MINOR for features) and the GitHub tag must always match the app version (`MARKETING_VERSION`). Each version gets a `CHANGELOG.md` line.
-- **Release zip contents:** from v1.0.0 on, every release zip contains the app, `Install-Update.command`, and `README.md`. From M9 on, every release additionally publishes a **signed appcast** (`appcast.xml`) at a stable URL for Sparkle automatic updates.
+- After every completed issue the agent builds the standalone app (`xcodebuild -configuration Release`), attaches it as a zip to a GitHub Release, and states in plain language what changed.
+- **Release tags:** releases are tagged **semantically** (`v1.0.0`, `v1.0.1`, `v1.1.0`; PATCH for bugfixes, MINOR for features) and the GitHub tag must always match the app version (`MARKETING_VERSION`). Each version gets a `CHANGELOG.md` line. (The old `m1`–`m7` tags remain as history.)
+- **Release zip contents:** every release zip contains the app, `Install-Update.command`, and `README.md`, and additionally publishes a **signed appcast** (`appcast.xml`) at a stable URL for Sparkle automatic updates.
 - **Build numbers:** Sparkle only offers an update when the feed's version is newer than the installed one, comparing version first and then the build number (`CURRENT_PROJECT_VERSION`). Every release — including a re-release under the same version tag — must therefore use a **unique, increasing build number**, otherwise the update is not detected.
-- The owner always tests the **standalone app** from the Release, never a debug build inside Xcode. Xcode is the agent's tool; the owner tests the product. From M4 (global shortcut) on this is mandatory, because the Accessibility permission and keyboard event taps behave differently under the Xcode debugger.
-- **Signing:** v1 is for personal use; ad-hoc signing is enough. macOS Gatekeeper blocks apps from unidentified developers on first launch: right-click the app > Open > Open (once per new build). If the app is ever distributed to others, signing + notarization via an Apple Developer membership (~$99/year) becomes a new milestone.
+- The owner always tests the **standalone app** from the Release, never a debug build inside Xcode. Xcode is the agent's tool; the owner tests the product. This is mandatory since the global shortcut exists, because the Accessibility permission and keyboard event taps behave differently under the Xcode debugger.
+- **Signing:** v1 is for personal use; ad-hoc signing is enough. macOS Gatekeeper blocks apps from unidentified developers on first launch: right-click the app > Open > Open (once per new build). If the app is ever distributed to others, signing + notarization via an Apple Developer membership (~$99/year) becomes a new issue.
 - After replacing the app with a new build, the Accessibility permission may need to be granted again in System Settings › Privacy & Security › Accessibility.
 
 ## 14. Decisions
@@ -208,51 +179,10 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 1. Private repo: https://github.com/reneschiller/MacOStranslator (created).
 2. `SPEC.md` committed in the repo (done). Keep this spec and the repo copy in sync: after every spec change here, update the repo file the same way (open it on GitHub, pencil icon "Edit this file", paste the current content, commit).
 3. One-time: have the coding agent sign into GitHub when it first asks (it needs push access).
-4. Open a fresh agent session in an empty folder where the project should live on your Mac (e.g. `~/Developer`), paste the initial prompt below, and let it work.
-5. Download the release for the milestone, click through its checklist items, give plain-language feedback (screenshots for anything visual).
-6. From M2 on, always start a fresh session with the repeat prompt.
+4. Work is organized as **GitHub Issues** (see section 16). For each issue, start a fresh agent session in the project folder with the standard prompt from section 16, and let it work.
+5. Download the release for the issue, click through its acceptance checklist, give plain-language feedback (screenshots for anything visual), then close the issue.
 
-**Initial prompt (first session, milestone M1):**
-
-```text
-Clone the repo https://github.com/reneschiller/MacOStranslator into the
-current folder (sign into GitHub when asked), then read SPEC.md at the repo
-root. It is the complete product spec and the single source of truth for
-this project. Then:
-
-1. Create PROGRESS.md in the repo root: the milestone plan with M1 marked
-   "in progress".
-2. Implement milestone M1 only: an Xcode project named MacOSTranslator
-   (SwiftUI, macOS 15 deployment target) for a menu bar app (LSUIElement,
-   no Dock icon), with an empty two-pane translator window, a test target,
-   and a GitHub Actions workflow that runs build + tests on every push.
-3. Before you say you're done: build with xcodebuild and run the full test
-   suite in Release configuration. Fix everything until green.
-4. Explain every change in plain, non-technical language: what you did,
-   what it means, and what I should check by hand.
-5. Commit with a clear message, push, and attach the built app as a zip to
-   a GitHub Release tagged m1, with plain-language release notes.
-6. Update PROGRESS.md: M1 done pending owner acceptance, known issues,
-   and what I should check next.
-
-Rules: never change anything outside the current milestone. If the spec is
-unclear or you are blocked, stop and ask me instead of guessing. Do not
-start M2. I am not a programmer; keep all explanations non-technical.
-```
-
-**Repeat prompt (every session from M2 on):**
-
-```text
-Read SPEC.md and PROGRESS.md in this repo. Implement the next open
-milestone only. Build with xcodebuild and run the tests before you say
-you're done. Attach the built app as a zip to a GitHub Release tagged with
-the milestone, update PROGRESS.md, and explain every change in plain,
-non-technical language. Never change anything outside the current
-milestone. If the spec is unclear or you are blocked, stop and ask me
-instead of guessing. Do not start the next milestone.
-```
-
-## 16. Issue-based workflow (after the milestone phase)
+## 16. Issue-based workflow
 
 **Status:** the milestone phase is complete (M1–M10 done; the app is released with semantic versioning, Sparkle automatic updates with a signed appcast, CHANGELOG.md, README.md, and Install-Update.command). All ongoing work is now organized as **GitHub Issues** in this repo.
 
