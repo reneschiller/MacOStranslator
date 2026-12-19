@@ -151,6 +151,60 @@ enum AppcastParser {
     }
 }
 
+/// Issue #5: remembers the update that the latest update check found (if any)
+/// together with the actions that install or skip it, so that (a) a popup can
+/// ask the user instantly and (b) Preferences can offer an "Install update"
+/// button. Deliberately Sparkle-free, so the test suite can drive it with plain
+/// closures and no update machinery runs inside the tests.
+@MainActor
+final class PendingUpdateStore: ObservableObject {
+    /// The update found by the most recent check, or nil when none is pending.
+    @Published private(set) var pendingUpdate: AvailableUpdate?
+
+    private var installAction: (() -> Void)?
+    private var skipAction: (() -> Void)?
+
+    /// Records a newly found update and the actions behind the popup's
+    /// "Install" / "Skip" buttons. Called every time a check finds an update.
+    func updateFound(_ update: AvailableUpdate, install: @escaping () -> Void, skip: @escaping () -> Void) {
+        pendingUpdate = update
+        installAction = install
+        skipAction = skip
+    }
+
+    /// True when a detected update is waiting for the user's decision.
+    var hasPendingUpdate: Bool { pendingUpdate != nil }
+
+    /// Triggers installation of the pending update (the popup's "Install" and
+    /// the Preferences "Install update" button both call this). The action runs
+    /// at most once; afterwards no update is pending anymore.
+    func installPendingUpdate() {
+        guard let action = installAction else { return }
+        installAction = nil
+        skipAction = nil
+        pendingUpdate = nil
+        action()
+    }
+
+    /// Skips the pending update (the popup's "Skip" button): the skip action
+    /// runs at most once and no update remains pending.
+    func skipPendingUpdate() {
+        guard let action = skipAction else { return }
+        installAction = nil
+        skipAction = nil
+        pendingUpdate = nil
+        action()
+    }
+
+    /// Forgets a pending update without running any action (e.g. the update
+    /// was installed through another path).
+    func clear() {
+        installAction = nil
+        skipAction = nil
+        pendingUpdate = nil
+    }
+}
+
 /// M10: where the Preferences "Updates" section reads the newest available
 /// version from. The real implementation downloads the appcast feed; tests use
 /// a mock, so no network runs inside the test suite.

@@ -113,3 +113,19 @@ First official release. Summarizes the completed milestones M1–M8:
   permanently off inside the app, even if an earlier first-run popup choice
   had enabled it. Released as a PATCH bump (1.2.1, build 6) with a refreshed
   signed `appcast.xml` and release zip.
+
+## [1.2.2] — 2026-12-19
+
+### Fixed
+- **Update prompt was invisible (owner-reported follow-up to issue #4):**
+  when an update check — automatic or manual — finds a new version, a popup
+  window now appears immediately (the app comes to the front) telling you the
+  new version and asking **Install Update** or **Skip This Version**. Installing
+  happens only through that popup or the new button — never silently.
+  Previously Sparkle's own dialog was shown behind other windows for this menu
+  bar app, so no prompt was ever noticed.
+- **Install button in Preferences → Updates:** when a check has detected a
+  newer version, the Updates section now shows an **"Install update vX.Y.Z
+  (build N)"** button that triggers the installation directly.
+- Released as a PATCH bump (1.2.2, build 7) with a refreshed signed
+  `appcast.xml` and release zip.

@@ -22,7 +22,61 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #4 — Bug: auto-install update quits the app but the old version relaunches; remove auto-install, keep auto-check with user-confirmed install
+## Current issue: owner-reported follow-up to #4 — update popup missing; show install/skip popup on detection and an install button in Preferences
+
+- Status: implemented and released as **v1.2.2 (build 7)** — PATCH bump per
+  SPEC.md section 16 (bug fix).
+- What changed (plain language): whenever an update check — automatic in the
+  background or via "Check for updates now" — finds a new version, a **popup
+  window now appears immediately** (the app is brought to the front) telling
+  the user the new version and asking **Install Update** or **Skip This
+  Version**. When a newer version has been detected, Preferences → Updates
+  additionally shows an **"Install update vX.Y.Z (build N)"** button that
+  triggers the installation directly. Previously Sparkle's own dialog was
+  shown behind other windows for this menu bar app, so no prompt was ever
+  noticed and no install button existed. There is still **no silent
+  auto-install** (issue #4): the update installs only via the user's click.
+- Code: a new `UpdatePromptUserDriver` in `SparkleUpdater.swift` wraps Sparkle's
+  standard driver and replaces only the "update found" step with our own popup
+  (NSAlert with Install/Skip, app activated); all download/install progress UI
+  still comes from Sparkle's standard driver. The found update is recorded in a
+  new Sparkle-free `PendingUpdateStore` (`UpdateSettings.swift`), which drives
+  both the popup buttons and the Preferences install button; the Updates
+  section in `PreferencesView.swift` gained the "Install update …" button.
+  `SparkleUpdateController` now creates the `SPUUpdater` directly with the
+  custom driver and still forces `automaticallyDownloadsUpdates = false`.
+- Tests: 4 new issue-#5 tests — pending-update install action runs exactly once,
+  skip action runs exactly once, a newer found update replaces the pending one,
+  and a source-level guard that the popup (NSAlert + Install/Skip + app
+  activation) and the Preferences install button are wired; the version test
+  now expects 1.2.2 / build 7; the shared-updater binding guard updated for the
+  controller-based wiring.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) pass —
+  **161 tests green, 0 failures**. The committed `appcast.xml` announces 1.2.2
+  (build 7) with a valid EdDSA signature (`sign_update`, verified with
+  `sign_update --verify`). The built Release .app's Info.plist carries
+  `CFBundleShortVersionString = 1.2.2` and `CFBundleVersion = 7`.
+- Release: GitHub Release **v1.2.2** with assets `MacOSTranslator-v1.2.2.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`;
+  `CHANGELOG.md` 1.2.2 entry added; README.md and SPEC.md section 5 updated.
+  Actions workflow green on the push.
+- Owner should check next (using the `v1.2.2` release asset
+  `MacOSTranslator-v1.2.2.zip`; to see the popup, publish/point at a newer
+  appcast entry than the installed version):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. When a newer version is detected by the **automatic** check, a popup
+     window appears in front asking **Install Update** / **Skip This Version**.
+  3. Click **Check for updates now** in Preferences → Updates with a newer
+     version available → the popup appears, and the Updates section also shows
+     an **"Install update vX.Y.Z (build N)"** button that triggers the install.
+  4. After clicking install and relaunching, the menu bar bottom line and
+     window title read the NEW version, e.g. **"MacOSTranslator 1.2.2 (build 7)"**
+     or newer.
+  5. On GitHub: release **`v1.2.2`** exists with the zip and `appcast.xml`
+     assets; the Actions workflow ran green; `CHANGELOG.md` has the 1.2.2
+     entry.
+
+## Previous issue: #4 — Bug: auto-install update quits the app but the old version relaunches; remove auto-install, keep auto-check with user-confirmed install
 
 - Status: implemented and released as **v1.2.1 (build 6)** — PATCH bump per
   SPEC.md section 16 (bug issue).

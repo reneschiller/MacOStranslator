@@ -110,8 +110,8 @@ struct PreferencesView: View {
             // Sparkle's update dialog (issue #4 — no auto-install). The toggle
             // binds directly to the shared updater's real (persisted) property,
             // so it always shows Sparkle's actual value.
-            if let updater = SparkleUpdateController.shared?.updater {
-                UpdatesSection(updater: updater)
+            if let controller = SparkleUpdateController.shared {
+                UpdatesSection(updater: controller.updater, promptStore: controller.promptStore)
             }
             Section("General") {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
@@ -161,16 +161,19 @@ struct PreferencesView: View {
 /// property (which Sparkle persists in its standard defaults), reading it live
 /// on every render and writing straight through on toggle — so the section
 /// always reflects Sparkle's actual setting. "Check for updates now" calls the
-/// shared updater. Sparkle shows its standard update dialog when an update is
-/// found; the update is installed only when the user clicks install there
-/// (issue #4: there is no auto-install, Sparkle never downloads/installs
-/// silently). Sparkle-installed updates arrive without the browser quarantine,
-/// so they install without Gatekeeper warnings.
+/// shared updater. Whenever a check detects a new version, a popup asks the
+/// user to install or skip, and this section additionally offers an
+/// "Install update" button that triggers the installation (issue #5; issue #4:
+/// there is no auto-install, Sparkle never downloads/installs silently).
+/// Sparkle-installed updates arrive without the browser quarantine, so they
+/// install without Gatekeeper warnings.
 /// M10: the section also shows the current version (version + build number,
 /// read from the app bundle) and, once the update feed has been read, the
 /// newest available version from the feed.
 private struct UpdatesSection: View {
     let updater: SPUUpdater
+    /// Issue #5: the update found by the latest check, if any.
+    @ObservedObject var promptStore: PendingUpdateStore
     /// M10: reads the newest available version from the update feed.
     @StateObject private var feedInfo = UpdateFeedInfoModel()
 
@@ -185,10 +188,17 @@ private struct UpdatesSection: View {
             Toggle("Check for updates automatically",
                    isOn: Binding(get: { updater.automaticallyChecksForUpdates },
                                  set: { updater.automaticallyChecksForUpdates = $0 }))
+            // Issue #5: when a check (automatic or "Check for updates now")
+            // detected a new version, offer an install button that triggers it.
+            if let pending = promptStore.pendingUpdate {
+                Button("Install update \(pending.displayString)") {
+                    promptStore.installPendingUpdate()
+                }
+            }
             Button("Check for updates now") {
                 updater.checkForUpdates()
             }
-            Text("When a new version is available, the app shows a dialog — the update is installed only when you click install there. The first install still uses Install-Update.command from the release zip.")
+            Text("When a new version is available, the app shows a popup asking whether to install it — the update is installed only when you click install (in the popup or here). The first install still uses Install-Update.command from the release zip.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

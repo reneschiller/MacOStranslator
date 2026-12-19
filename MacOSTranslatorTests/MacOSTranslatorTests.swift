@@ -1790,14 +1790,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.2.1) and
-        // CURRENT_PROJECT_VERSION (6) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.2.1 and CFBundleVersion = 6.
+        // The test target is built with the same MARKETING_VERSION (1.2.2) and
+        // CURRENT_PROJECT_VERSION (7) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 7.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.1")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "6")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.1 (build 6)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.1 (build 6)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.2")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "7")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 7)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 7)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2182,7 +2182,7 @@ final class MacOSTranslatorTests: XCTestCase {
                       "The toggle must write straight through to the updater's real property")
         XCTAssertTrue(view.contains("updater.checkForUpdates()"),
                       "'Check for updates now' must call the shared updater")
-        XCTAssertTrue(view.contains("SparkleUpdateController.shared?.updater"),
+        XCTAssertTrue(view.contains("SparkleUpdateController.shared") && view.contains("controller.updater"),
                       "The section must use the shared updater instance")
     }
 
@@ -2206,6 +2206,87 @@ final class MacOSTranslatorTests: XCTestCase {
         let settings = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/UpdateSettings.swift"), encoding: .utf8)
         XCTAssertFalse(settings.contains("var automaticallyDownloadsUpdates: Bool { get set }"),
                        "The UpdateSettingsControlling protocol must not expose an auto-install property")
+    }
+
+    // MARK: - Issue #5: popup on detected update + install button
+
+    /// Issue #5: when a check finds an update, it becomes pending and the
+    /// install action runs exactly once when triggered (popup "Install" or the
+    /// Preferences "Install update" button).
+    @MainActor
+    func testPendingUpdateInstallRunsTheInstallActionExactlyOnce() {
+        let store = PendingUpdateStore()
+        XCTAssertNil(store.pendingUpdate)
+        XCTAssertFalse(store.hasPendingUpdate)
+
+        var installCalls = 0
+        var skipCalls = 0
+        let update = AvailableUpdate(version: "1.3.0", build: "7")
+        store.updateFound(update, install: { installCalls += 1 }, skip: { skipCalls += 1 })
+
+        XCTAssertEqual(store.pendingUpdate, update)
+        XCTAssertTrue(store.hasPendingUpdate)
+
+        store.installPendingUpdate()
+        XCTAssertEqual(installCalls, 1, "The install action must run when the user chooses install")
+        XCTAssertEqual(skipCalls, 0, "Installing must not run the skip action")
+        XCTAssertNil(store.pendingUpdate, "After installing, no update is pending anymore")
+
+        store.installPendingUpdate()
+        XCTAssertEqual(installCalls, 1, "The install action must run at most once")
+    }
+
+    /// Issue #5: the popup's "Skip" runs the skip action exactly once and
+    /// clears the pending update.
+    @MainActor
+    func testPendingUpdateSkipRunsTheSkipActionExactlyOnce() {
+        let store = PendingUpdateStore()
+        var installCalls = 0
+        var skipCalls = 0
+        store.updateFound(AvailableUpdate(version: "1.3.0", build: "7"),
+                          install: { installCalls += 1 }, skip: { skipCalls += 1 })
+        store.skipPendingUpdate()
+        XCTAssertEqual(skipCalls, 1)
+        XCTAssertEqual(installCalls, 0)
+        XCTAssertNil(store.pendingUpdate)
+        store.skipPendingUpdate()
+        XCTAssertEqual(skipCalls, 1, "The skip action must run at most once")
+    }
+
+    /// Issue #5: a newly found update replaces an older pending one.
+    @MainActor
+    func testPendingUpdateIsReplacedByANewerFoundUpdate() {
+        let store = PendingUpdateStore()
+        var firstInstall = 0
+        var secondInstall = 0
+        store.updateFound(AvailableUpdate(version: "1.3.0", build: "7"), install: { firstInstall += 1 }, skip: {})
+        store.updateFound(AvailableUpdate(version: "1.4.0", build: "8"), install: { secondInstall += 1 }, skip: {})
+        XCTAssertEqual(store.pendingUpdate, AvailableUpdate(version: "1.4.0", build: "8"))
+        store.installPendingUpdate()
+        XCTAssertEqual(firstInstall, 0, "The replaced update's action must not run")
+        XCTAssertEqual(secondInstall, 1)
+    }
+
+    /// Issue #5 source guard: the update driver must present a popup whenever a
+    /// check finds an update (install/skip), and the Preferences Updates
+    /// section must offer an install button for the pending update.
+    func testUpdatePopupAndInstallButtonAreWired() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let updater = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/SparkleUpdater.swift"), encoding: .utf8)
+        XCTAssertTrue(updater.contains("func showUpdateFound(with appcastItem: SUAppcastItem"),
+                      "The user driver must override the 'update found' callback to show the popup")
+        XCTAssertTrue(updater.contains("NSAlert()"), "The popup must be a real alert window")
+        XCTAssertTrue(updater.contains("Install Update") && updater.contains("Skip This Version"),
+                      "The popup must ask instantly for installation or skip")
+        XCTAssertTrue(updater.contains("NSApp.activate(ignoringOtherApps: true)"),
+                      "The popup must bring the menu bar app to the front so it is seen")
+        XCTAssertTrue(updater.contains("store.updateFound("),
+                      "A found update must be recorded so Preferences can offer install")
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("promptStore.pendingUpdate"),
+                      "Preferences must show the install button when an update is pending")
+        XCTAssertTrue(view.contains("promptStore.installPendingUpdate()"),
+                      "The install button must trigger the update")
     }
 
 }
