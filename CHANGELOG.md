@@ -31,6 +31,30 @@ always matches the app version (e.g. `v1.0.0`).
 - SPEC.md (sections 1/2, offline promise) and README.md updated: offline by
   default; the AI provider is optional and clearly labeled.
 
+### 1.3.0 (build 12) — 2026-12-19
+
+### Changed
+- **Translator window layout reworked (owner feedback on issue #5), released
+  as a re-release under the same tag `v1.3.0` with the next unique build
+  number (12) — the version stays 1.3.0 per SPEC.md section 13; the release
+  zip and signed `appcast.xml` were replaced and re-signed.**
+- Each pane is now a column with its own header row, so all headers, text
+  boxes, and footers sit at exactly the same height: source language dropdown
+  (plus "Auto") above the source box, target language dropdown above the
+  offline translation box, and the "AI" button at the right edge of that
+  header. The swap arrows (⇄) now sit directly above the divider line
+  between the source and the offline target pane.
+- The offline translation box now has its own description ("Mac OS Offline
+  Translation") and a Copy button inside the box at the top-right — the same
+  pattern as the AI pane's sections; the Copy button at the bottom window
+  edge is gone (History stays in the offline pane's footer).
+- The AI pane shows the provider + model line underneath the box (next to
+  the "Sent to <provider> — not offline." line), so its text box aligns with
+  the other two boxes.
+- Header controls use fixed widths: opening the AI pane (window grows from
+  ~700 to ~1050 pt) no longer resizes or shifts the buttons — only the text
+  boxes adjust to the window width.
+
 ## [1.0.0] — 2026-12-18
 
 First official release. Summarizes the completed milestones M1–M8:

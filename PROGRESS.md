@@ -22,12 +22,50 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, build 11)
+## Current issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, builds 11–12)
 
-- Status: implemented and released as **v1.3.0 (build 11)** — the single MINOR
-  batch bump for the whole AI feature per SPEC.md section 16 batching (the
-  sub-issues #6/#7/#8 were built and re-released under `v1.2.2` builds 8–10;
-  this parent session performed the one-time version bump to 1.3.0, build 11).
+- Status: implemented and released as **v1.3.0** — the single MINOR batch bump
+  for the whole AI feature per SPEC.md section 16 batching (the sub-issues
+  #6/#7/#8 were built and re-released under `v1.2.2` builds 8–10; the parent
+  session performed the one-time version bump to 1.3.0). Build 11 was the initial
+  1.3.0 release; **build 12** is an owner-feedback UI iteration on issue #5
+  (version unchanged, only the build number increased; the assets on the
+  `v1.3.0` release were replaced and the appcast re-signed, per SPEC.md
+  section 13).
+- UI iteration (build 12, plain language): each pane is now a column with its
+  own header row, so all headers, text boxes, and footers sit at the same
+  height — source language dropdown (+ "Auto") above the source box, target
+  language dropdown above the offline box, and the "AI" button at the right
+  edge of that header. The swap arrows (⇄) sit directly above the divider
+  between the source and the offline target pane. The offline box has its own
+  description ("Mac OS Offline Translation") and an in-box Copy button at the
+  top-right (same pattern as the AI sections); the Copy button at the bottom
+  window edge was removed (History stays in the offline pane's footer). The
+  AI pane shows provider + model underneath the box, next to the "Sent to
+  <provider> — not offline." line. Header controls use fixed widths, so
+  opening the AI pane (window grows ~700 → ~1050 pt) never resizes or shifts
+  the buttons — only the text boxes adjust.
+- Code: `TranslatorView.swift` restructured into per-pane columns (fixed
+  header height 26, fixed-width pickers 190 pt, swap button overlaid on the
+  source/target divider, AI toggle at the right edge of the target header,
+  in-box Copy + description in the offline box, AI provider/model line
+  moved to the bottom of the AI pane); one new source-level guard test
+  (`testTranslatorViewUsesAlignedPerPaneColumns`); `project.pbxproj`
+  CURRENT_PROJECT_VERSION 11 → 12 (version stays 1.3.0); bundle-version test
+  expects 1.3.0 / build 12; SPEC.md section 4 documents the new layout;
+  `appcast.xml` announces 1.3.0 (build 12) with a new verified EdDSA
+  signature; `CHANGELOG.md` gained a "1.3.0 (build 12)" entry.
+- Verification: `xcodebuild build` / `build-for-testing` (Release) — BUILD
+  SUCCEEDED; built app's Info.plist carries 1.3.0 / 12. Full suite via
+  `xcrun xctest` on the Release test bundle: **199 tests, 198 green** — the
+  only local failure is the pre-existing `testAIPaneDefaultServiceNeedsAKey`,
+  which reads the REAL login Keychain (the owner's stored Mistral key now
+  exists on this machine, so the sandbox's network-less request fails with
+  requestFailed instead of noAPIKey); the test is unchanged and passes on the
+  clean CI runner — the Actions workflow is the authoritative result.
+- Release: GitHub Release **v1.3.0** assets `MacOSTranslator-v1.3.0.zip` (app +
+  `Install-Update.command` + `README.md`) and `appcast.xml` were replaced
+  for build 12; Actions workflow green on the push.
 - What changed in this batch release (plain language): the app now offers an
   **optional** AI translation next to the built-in, fully offline Apple
   translation. Without an API key the app is exactly as before — fully
@@ -74,10 +112,22 @@ owner has accepted it.
      translation keeps working instantly.
   6. The line under the third pane reads "Sent to <provider> — not offline."
   7. Menu bar menu bottom line and window title read
-     **"MacOSTranslator 1.3.0 (build 11)"**.
-  8. On GitHub: release **`v1.3.0`** has the zip and `appcast.xml` assets
-     (announcing build 11 with a valid signature); the Actions workflow ran
-     green; `CHANGELOG.md` has the 1.3.0 block.
+     **"MacOSTranslator 1.3.0 (build 12)"**.
+  8. Layout (build 12): source dropdown + Auto sit above the source box, the
+     target dropdown above the offline box, the **AI** button at the right
+     edge of that header, and the **⇄ swap arrows directly above the
+     divider** between source and offline box. All three text boxes (with AI
+     pane open) start at the same height. The offline box shows the label
+     **"Mac OS Offline Translation"** with a **Copy** button inside the box
+     at the top-right; there is **no Copy button at the bottom window edge**
+     anymore (History is still there). The AI pane shows **provider + model
+     underneath the box**, next to "Sent to <provider> — not offline."
+     Opening/closing the AI pane widens the window (~700 ↔ ~1050 pt) but the
+     header buttons keep their size and position — only the text boxes adjust.
+  9. On GitHub: release **`v1.3.0`** has the replaced zip and `appcast.xml`
+     assets (announcing build 12 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.3.0 block and the build 12
+     entry.
 
 ## Previous issue: #8 — third AI pane in the translator window (sub-issue of #5; released under v1.2.2, build 10)
 

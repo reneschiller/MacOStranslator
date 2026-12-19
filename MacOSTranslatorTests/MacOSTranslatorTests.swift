@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.3.0) and
-        // CURRENT_PROJECT_VERSION (11) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.3.0 and CFBundleVersion = 11.
+        // CURRENT_PROJECT_VERSION (12) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.3.0 and CFBundleVersion = 12.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.3.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "11")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.0 (build 11)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.0 (build 11)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "12")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.0 (build 12)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.0 (build 12)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3139,6 +3139,37 @@ final class MacOSTranslatorTests: XCTestCase {
 
         let app = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
         XCTAssertTrue(app.contains("TranslatorWindowContent()"), "the window must size itself for two or three panes")
+    }
+
+    /// Issue #5 owner feedback (UI iteration): the translator window lays out
+    /// each pane as a column with its own header row — source dropdown + Auto
+    /// above the source box, target dropdown above the offline box, the AI
+    /// toggle at the right edge of the target header — the swap arrows sit
+    /// directly above the source/target divider, all header rows share one
+    /// fixed height so the boxes align, header controls use fixed widths (they
+    /// never resize with the window), the offline box carries its own
+    /// description and an in-box Copy button while the bottom edge has no Copy
+    /// button anymore, and the AI pane shows provider + model underneath the
+    /// box next to the privacy line.
+    func testTranslatorViewUsesAlignedPerPaneColumns() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("headerHeight"), "all pane header rows must share one fixed height so the text boxes align")
+        XCTAssertTrue(view.contains("Picker(\"Source language\""), "the source language dropdown must sit above the source box")
+        XCTAssertTrue(view.contains("Picker(\"Target language\""), "the target language dropdown must sit above the offline target box")
+        XCTAssertTrue(view.contains("frame(width: 190)"), "header controls must use fixed widths and never resize with the window")
+        XCTAssertTrue(view.contains("ZStack(alignment: .top)"), "the swap button must sit directly above the divider between source and target pane")
+        XCTAssertTrue(view.contains("arrow.left.arrow.right"), "the swap arrows must be the language toggle above the divider")
+        XCTAssertTrue(view.contains("Text(\"Mac OS Offline Translation\")"), "the offline box must carry its own description")
+        XCTAssertTrue(view.contains("Button(viewModel.copyConfirmation ? \"Copied\" : \"Copy\")"), "the offline box must have an in-box Copy button like the AI sections")
+        XCTAssertTrue(view.contains("Text(pane.headerLine)"), "the AI provider + model line must be shown (underneath the AI box)")
+        // The bottom window edge must no longer hold a Copy button: the
+        // offline pane's footer keeps only History; the Copy buttons live
+        // inside the boxes (offline box + AI sections).
+        XCTAssertTrue(view.contains("viewModel.showsHistory = true"), "History must stay available in the offline pane's footer")
+        let afterFooterMarker = view.components(separatedBy: "Label(\"History\", systemImage:").last ?? ""
+        let offlineFooter = afterFooterMarker.components(separatedBy: "if aiPane.showsPane").first ?? ""
+        XCTAssertFalse(offlineFooter.contains("Copy"), "the bottom window edge must not contain a Copy button anymore")
     }
 
 }
