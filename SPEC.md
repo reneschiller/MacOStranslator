@@ -198,6 +198,7 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 
 - Bugfix issue → **PATCH** bump (1.0.x); feature or improvement issue → **MINOR** bump (1.x.0); breaking changes only with an explicit owner decision → **MAJOR** bump.
 - App version (`MARKETING_VERSION`), GitHub release tag, appcast entry, and CHANGELOG line must always match.
+- **Batching (owner option):** implementation stays one issue per session, but the owner may batch several completed issues into **one release**: a single version bump (MINOR for a feature batch, PATCH for a bugfix batch), one tag, one signed appcast, and one CHANGELOG block listing all issues of the batch.
 
 ### Standard prompt for every implementation session
 
