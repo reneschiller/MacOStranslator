@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.2.2) and
-        // CURRENT_PROJECT_VERSION (7) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 7.
+        // CURRENT_PROJECT_VERSION (8) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 8.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.2")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "7")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 7)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 7)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "8")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 8)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 8)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2287,6 +2287,267 @@ final class MacOSTranslatorTests: XCTestCase {
                       "Preferences must show the install button when an update is pending")
         XCTAssertTrue(view.contains("promptStore.installPendingUpdate()"),
                       "The install button must trigger the update")
+    }
+
+    // MARK: - Issue #6: AI provider settings in Preferences
+
+    /// In-memory stand-in for the macOS Keychain (issue #6): the API key
+    /// round-trips through the protocol without touching the real Keychain.
+    final class MockAIKeychain: AIKeychainStoring {
+        private var key: String?
+        var saveCalls = 0
+        var deleteCalls = 0
+        var failNextSave = false
+
+        func storedAPIKey() -> String? { key }
+        func saveAPIKey(_ newKey: String) throws {
+            saveCalls += 1
+            if failNextSave {
+                failNextSave = false
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecDuplicateItem))
+            }
+            key = newKey
+        }
+        func deleteAPIKey() throws {
+            deleteCalls += 1
+            key = nil
+        }
+    }
+
+    /// Stand-in for the provider's model-list endpoint: returns canned models
+    /// or an error, so no network runs inside the tests.
+    final class MockAIModelFetcher: AIModelListFetching {
+        var result: Result<[String], Error> = .success([])
+        private(set) var calls: [(baseURL: URL, apiKey: String)] = []
+
+        func fetchModels(baseURL: URL, apiKey: String, completion: @escaping (Result<[String], Error>) -> Void) {
+            calls.append((baseURL, apiKey))
+            completion(result)
+        }
+    }
+
+    /// Creates an AIProviderSettings backed by a throwaway UserDefaults
+    /// suite plus the given mock keychain/fetcher.
+    @MainActor
+    private func makeTestAISettings(keychain: MockAIKeychain = MockAIKeychain(),
+                                    fetcher: MockAIModelFetcher = MockAIModelFetcher(),
+                                    suite: UserDefaults? = nil) -> AIProviderSettings {
+        AIProviderSettings(defaults: suite ?? UserDefaults(suiteName: "MacOSTranslatorAI-\(UUID().uuidString)")!,
+                           keychain: keychain,
+                           fetcher: fetcher)
+    }
+
+    /// Issue #6: each provider preset maps to its OpenAI-compatible base URL;
+    /// Custom has none (the user enters any URL).
+    func testAIProviderPresetBaseURLMapping() {
+        XCTAssertEqual(AIProviderPreset.mistral.baseURL, "https://api.mistral.ai/v1")
+        XCTAssertEqual(AIProviderPreset.openai.baseURL, "https://api.openai.com/v1")
+        XCTAssertEqual(AIProviderPreset.openRouter.baseURL, "https://openrouter.ai/api/v1")
+        XCTAssertNil(AIProviderPreset.custom.baseURL, "Custom must let the user enter any base URL")
+        XCTAssertEqual(AIProviderPreset.allCases.map(\.displayName), ["Mistral", "OpenAI", "OpenRouter", "Custom"])
+        XCTAssertEqual(AIProviderPreset.defaultPreset, .mistral)
+    }
+
+    /// Issue #6: picking a preset prefills the base URL; provider, base URL,
+    /// and model persist in UserDefaults (round-trip through a fresh
+    /// instance on the same suite).
+    @MainActor
+    func testAIProviderSettingsPersistAcrossReload() {
+        let suite = UserDefaults(suiteName: "MacOSTranslatorAI-\(UUID().uuidString)")!
+        let settings = makeTestAISettings(suite: suite)
+        XCTAssertEqual(settings.preset, .mistral)
+        XCTAssertEqual(settings.baseURLString, "https://api.mistral.ai/v1")
+        settings.preset = .openRouter
+        XCTAssertEqual(settings.baseURLString, "https://openrouter.ai/api/v1",
+                       "A preset must prefill the base URL")
+        settings.preset = .custom
+        settings.baseURLString = "https://llm.example.com/v1"
+        settings.model = "some-model"
+        let reloaded = makeTestAISettings(suite: suite)
+        XCTAssertEqual(reloaded.preset, .custom)
+        XCTAssertEqual(reloaded.baseURLString, "https://llm.example.com/v1")
+        XCTAssertEqual(reloaded.model, "some-model")
+    }
+
+    /// Issue #6 acceptance: the API key round-trips through the Keychain
+    /// (mock) only — never UserDefaults — and survives an app relaunch.
+    @MainActor
+    func testAIKeychainRoundTripAndNeverInUserDefaults() {
+        let keychain = MockAIKeychain()
+        let suite = UserDefaults(suiteName: "MacOSTranslatorAI-\(UUID().uuidString)")!
+        let settings = makeTestAISettings(keychain: keychain, suite: suite)
+
+        XCTAssertFalse(settings.hasStoredAPIKey)
+        XCTAssertFalse(settings.isConfigured, "Without a key the feature must be off")
+        XCTAssertNil(keychain.storedAPIKey())
+
+        XCTAssertTrue(settings.saveAPIKey("sk-test-123"))
+        XCTAssertEqual(keychain.storedAPIKey(), "sk-test-123", "The key must be stored via the Keychain")
+        XCTAssertTrue(settings.isConfigured, "With a key stored the feature counts as configured")
+        XCTAssertEqual(keychain.saveCalls, 1)
+
+        // "Relaunch": a fresh instance on the same suite + keychain sees the key.
+        let reloaded = makeTestAISettings(keychain: keychain, suite: suite)
+        XCTAssertTrue(reloaded.hasStoredAPIKey)
+        XCTAssertEqual(reloaded.isConfigured, true)
+
+        // The key must never land in UserDefaults.
+        for (key, value) in suite.dictionaryRepresentation() where key.hasPrefix("aiProvider") {
+            XCTAssertFalse(String(describing: value).contains("sk-test-123"),
+                           "The API key must never be written to UserDefaults (\(key))")
+        }
+
+        settings.removeAPIKey()
+        XCTAssertNil(keychain.storedAPIKey())
+        XCTAssertFalse(settings.hasStoredAPIKey)
+        XCTAssertFalse(settings.isConfigured, "After removing the key the feature must be off again")
+    }
+
+    /// Issue #6: an empty or whitespace-only key is not stored; a failing
+    /// Keychain write reports failure and does not mark the feature on.
+    @MainActor
+    func testAIKeychainRejectsEmptyKeyAndFailedSave() {
+        let keychain = MockAIKeychain()
+        let settings = makeTestAISettings(keychain: keychain)
+        XCTAssertFalse(settings.saveAPIKey(""))
+        XCTAssertFalse(settings.saveAPIKey("   "))
+        XCTAssertEqual(keychain.saveCalls, 0)
+        XCTAssertFalse(settings.hasStoredAPIKey)
+
+        keychain.failNextSave = true
+        XCTAssertFalse(settings.saveAPIKey("sk-x"))
+        XCTAssertFalse(settings.hasStoredAPIKey, "A failed Keychain write must not enable the feature")
+    }
+
+    /// Issue #6: the OpenAI-compatible /models response is parsed into sorted
+    /// model IDs; malformed payloads are rejected.
+    func testAIModelListParserExtractsSortedIDs() throws {
+        let json = """
+        {"object": "list", "data": [
+          {"id": "mistral-large-latest", "object": "model"},
+          {"id": "mistral-small-latest", "object": "model"},
+          {"id": "codestral-latest", "object": "model", "owned_by": "mistral"}
+        ]}
+        """
+        XCTAssertEqual(try AIModelListParser.parseModelIDs(from: Data(json.utf8)),
+                       ["codestral-latest", "mistral-large-latest", "mistral-small-latest"])
+        XCTAssertThrowsError(try AIModelListParser.parseModelIDs(from: Data("not json".utf8)))
+        XCTAssertThrowsError(try AIModelListParser.parseModelIDs(from: Data("{\"object\":\"list\"}".utf8)),
+                             "A response without a data array must be rejected")
+        XCTAssertEqual(try AIModelListParser.parseModelIDs(from: Data("{\"data\":[]}".utf8)), [])
+    }
+
+    /// Issue #6: after saving provider + key, the app fetches the provider's
+    /// model list (GET <base URL>/models with the key) and shows it in a
+    /// dropdown; the selection persists. A failed fetch surfaces a clear error
+    /// and falls back to the free-text model field.
+    @MainActor
+    func testAIModelFetchSuccessPopulatesDropdownAndPersistsChoice() async throws {
+        let keychain = MockAIKeychain()
+        let fetcher = MockAIModelFetcher()
+        fetcher.result = .success(["mistral-large-latest", "mistral-small-latest"])
+        let suite = UserDefaults(suiteName: "MacOSTranslatorAI-\(UUID().uuidString)")!
+        let settings = makeTestAISettings(keychain: keychain, fetcher: fetcher, suite: suite)
+
+        XCTAssertTrue(settings.saveAPIKey("sk-test"))
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(fetcher.calls.count, 1, "Saving the key must load the model list")
+        XCTAssertEqual(fetcher.calls.first?.baseURL, URL(string: "https://api.mistral.ai/v1"))
+        XCTAssertEqual(fetcher.calls.first?.apiKey, "sk-test")
+        XCTAssertEqual(settings.availableModels, ["mistral-large-latest", "mistral-small-latest"])
+        XCTAssertNil(settings.modelsFetchError)
+        XCTAssertEqual(settings.model, "mistral-large-latest", "The first model is preselected")
+
+        settings.model = "mistral-small-latest"
+        let reloaded = makeTestAISettings(keychain: keychain, fetcher: fetcher, suite: suite)
+        XCTAssertEqual(reloaded.model, "mistral-small-latest", "The model choice must persist across relaunch")
+    }
+
+    @MainActor
+    func testAIModelFetchFailureShowsErrorAndFreeTextFallback() async throws {
+        let keychain = MockAIKeychain()
+        let fetcher = MockAIModelFetcher()
+        fetcher.result = .failure(URLError(.notConnectedToInternet))
+        let settings = makeTestAISettings(keychain: keychain, fetcher: fetcher)
+
+        XCTAssertTrue(settings.saveAPIKey("sk-wrong"))
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(settings.availableModels, [], "On failure no dropdown models are offered (free-text field instead)")
+        XCTAssertNotNil(settings.modelsFetchError, "A failed fetch must show a clear error")
+        XCTAssertTrue(settings.modelsFetchError?.contains("Could not load the model list") == true)
+        // The model is still editable as free text and persists.
+        settings.model = "hand-typed-model"
+        XCTAssertEqual(settings.model, "hand-typed-model")
+    }
+
+    /// Issue #6: "Reset to defaults" resets provider/base URL/model but must
+    /// NOT delete the stored API key.
+    @MainActor
+    func testAIResetToDefaultsKeepsTheStoredAPIKey() {
+        let keychain = MockAIKeychain()
+        let settings = makeTestAISettings(keychain: keychain)
+        XCTAssertTrue(settings.saveAPIKey("sk-keep-me"))
+        settings.preset = .openai
+        settings.model = "gpt-test"
+
+        settings.resetToDefaults()
+        XCTAssertEqual(settings.preset, .mistral)
+        XCTAssertEqual(settings.baseURLString, "https://api.mistral.ai/v1")
+        XCTAssertEqual(settings.model, "")
+        XCTAssertEqual(keychain.deleteCalls, 0, "Reset must not delete the Keychain entry")
+        XCTAssertEqual(keychain.storedAPIKey(), "sk-keep-me", "The stored API key must survive a reset")
+        XCTAssertTrue(settings.isConfigured)
+    }
+
+    /// Issue #6 acceptance: with no key stored, no AI UI exists anywhere
+    /// outside Preferences — the translator window must not reference the
+    /// AI settings at all (the third pane of parent issue #5 appears only
+    /// when a key exists).
+    func testNoKeyMeansNoAIPaneAnywhere() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let translator = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertFalse(translator.contains("AIProviderSettings"),
+                       "The translator window must not reference AI settings while no key exists (feature off)")
+        let app = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
+        XCTAssertFalse(app.contains("AIProviderSettings"), "The app entry point must not reference AI settings")
+    }
+
+    /// Issue #6 source guard: the Preferences "AI translation" section really
+    /// offers the provider preset, base URL, masked API key with show/hide,
+    /// keychain-only storage, remove-key button, model picker with free-text
+    /// fallback, and the plain-language privacy note; the API key is stored
+    /// via the Keychain protocol, never via UserDefaults.
+    func testAIPreferencesSectionIsWired() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("Section(\"AI translation\")"), "Preferences must have an \"AI translation\" section")
+        XCTAssertTrue(view.contains("Picker(\"Provider\", selection: $aiSettings.preset)"), "The provider preset dropdown must exist")
+        XCTAssertTrue(view.contains("TextField(\"Base URL\", text: $aiSettings.baseURLString)"), "The base URL field must exist")
+        XCTAssertTrue(view.contains("SecureField(\"API key\", text: $enteredAPIKey)"), "The API key must be a masked (secure) field")
+        XCTAssertTrue(view.contains("Button(showAPIKey ? \"Hide\" : \"Show\")"), "The key must have a show/hide toggle")
+        XCTAssertTrue(view.contains("Button(\"Remove key\")"), "A \"Remove key\" button must delete the key")
+        XCTAssertTrue(view.contains("Button(\"Save key\")"), "A \"Save key\" button must store the key")
+        XCTAssertTrue(view.contains("aiSettings.saveAPIKey(enteredAPIKey)"), "Saving must go through the keychain-backed store")
+        XCTAssertTrue(view.contains("aiSettings.removeAPIKey()"), "Removing must go through the keychain-backed store")
+        XCTAssertTrue(view.contains("Picker(\"Model\", selection: $aiSettings.model)"), "The model dropdown must exist")
+        XCTAssertTrue(view.contains("TextField(\"Model\", text: $aiSettings.model)"), "The free-text model fallback must exist")
+        XCTAssertTrue(view.contains("aiSettings.modelsFetchError"), "A failed model fetch must show a clear error")
+        XCTAssertTrue(view.contains("Text(AIProviderSettings.privacyNote)"), "The privacy note must be shown")
+        XCTAssertTrue(view.contains("aiSettings.resetToDefaults()"), "Reset to defaults must reset the AI provider settings")
+
+        let settings = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AIProviderSettings.swift"), encoding: .utf8)
+        XCTAssertTrue(settings.contains("AIProviderSettings.privacyNote") || settings.contains("static let privacyNote"),
+                      "The privacy note must be defined in the settings model")
+        XCTAssertTrue(settings.contains("\"When the AI pane is visible, the text you type is sent to the selected provider. The built-in Apple translation always stays fully offline on your Mac.\""),
+                      "The privacy note must use the exact plain-language wording from the issue")
+        XCTAssertTrue(settings.contains("kSecClassGenericPassword"), "The real store must use the macOS Keychain (generic password item)")
+        XCTAssertFalse(settings.contains("defaults.set(key"), "The API key must never be written to UserDefaults")
+        XCTAssertTrue(settings.contains("func resetToDefaults()"), "The settings model must offer a reset")
+        // The reset must not touch the keychain's delete.
+        let resetBody = settings.components(separatedBy: "func resetToDefaults()").dropFirst().first ?? ""
+        XCTAssertFalse(resetBody.contains("deleteAPIKey"), "Reset to defaults must not delete the stored API key")
+        XCTAssertTrue(settings.contains("var isConfigured: Bool { hasStoredAPIKey }"),
+                      "The feature must count as configured only when a key exists in the Keychain")
     }
 
 }

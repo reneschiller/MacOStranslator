@@ -7,6 +7,11 @@ import Sparkle
 struct PreferencesView: View {
     @ObservedObject private var preferences = Preferences.shared
     @StateObject private var recorder = ShortcutRecorder()
+    /// Issue #6: the optional AI provider settings ("AI translation" section).
+    @StateObject private var aiSettings = AIProviderSettings.shared
+    /// The API key being typed (masked unless the user shows it).
+    @State private var enteredAPIKey = ""
+    @State private var showAPIKey = false
     /// A recorded chord awaiting confirmation because it is destructive (Cmd+X).
     @State private var pendingDestructiveChord: ShortcutChord?
     /// Shows the cut-chord warning alert (isPresented form works on every SDK).
@@ -105,6 +110,87 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            // Issue #6 (sub-issue of #5): optional AI translation next to the
+            // built-in Apple translation. The user configures their own
+            // provider here; the API key is stored in the macOS Keychain only.
+            Section("AI translation") {
+                Picker("Provider", selection: $aiSettings.preset) {
+                    ForEach(AIProviderPreset.allCases) { preset in
+                        Text(preset.displayName).tag(preset)
+                    }
+                }
+                .help("Mistral, OpenAI, and OpenRouter (which also provides Claude models) come preconfigured; Custom lets you enter any OpenAI-compatible address.")
+                TextField("Base URL", text: $aiSettings.baseURLString)
+                    .disabled(aiSettings.preset != .custom)
+                    .help("Prefilled by the provider preset; editable only with the Custom provider.")
+                HStack {
+                    if showAPIKey {
+                        TextField("API key", text: $enteredAPIKey)
+                    } else {
+                        SecureField("API key", text: $enteredAPIKey)
+                    }
+                    Button(showAPIKey ? "Hide" : "Show") { showAPIKey.toggle() }
+                        .help("Shows or hides the typed key while you enter it.")
+                }
+                if aiSettings.hasStoredAPIKey {
+                    Text("An API key is stored securely in your Mac's Keychain — it is never saved in plain text anywhere.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Remove key") {
+                        aiSettings.removeAPIKey()
+                        enteredAPIKey = ""
+                    }
+                    .help("Deletes the stored key from the Keychain.")
+                } else {
+                    Button("Save key") {
+                        if aiSettings.saveAPIKey(enteredAPIKey) {
+                            enteredAPIKey = ""
+                        }
+                    }
+                    .disabled(enteredAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .help("Stores the key in the macOS Keychain only, then loads the provider's model list.")
+                    Text("The key is stored in the macOS Keychain only, survives app relaunches, and is never shown in plain text or saved anywhere else.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if aiSettings.hasStoredAPIKey {
+                    HStack {
+                        Button("Refresh model list") { aiSettings.refreshModels() }
+                        if aiSettings.isFetchingModels {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    if !aiSettings.availableModels.isEmpty {
+                        Picker("Model", selection: $aiSettings.model) {
+                            ForEach(aiSettings.availableModels, id: \.self) { model in
+                                Text(model).tag(model)
+                            }
+                        }
+                    } else {
+                        // Free-text fallback when the model list could not be loaded.
+                        TextField("Model", text: $aiSettings.model)
+                            .help("Enter the model name manually when the provider's model list could not be loaded.")
+                    }
+                    if let error = aiSettings.modelsFetchError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+                Text(AIProviderSettings.privacyNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .onAppear {
+                aiSettings.refreshHasStoredAPIKey()
+            }
+            .onChange(of: aiSettings.preset) { _ in
+                // After a provider change, reload the model list when configured.
+                if aiSettings.hasStoredAPIKey { aiSettings.refreshModels() }
+            }
+            .onChange(of: aiSettings.baseURLString) { _ in
+                if aiSettings.hasStoredAPIKey { aiSettings.refreshModels() }
+            }
             // Automatic updates via Sparkle: the app checks for updates on its
             // own; an update is installed only when the user confirms it in
             // Sparkle's update dialog (issue #4 — no auto-install). The toggle
@@ -119,11 +205,15 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 // M6 acceptance: reset the owner-specified defaults.
+                // Issue #6: also resets the AI provider settings (provider,
+                // base URL, model) — but NOT the stored API key (the Keychain
+                // entry is kept).
                 Button("Reset to defaults") {
                     preferences.resetToDefaults()
+                    aiSettings.resetToDefaults()
                 }
-                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off.")
-                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, and autocorrection off. Launch at login is left unchanged.")
+                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with an empty model. The stored AI API key is kept.")
+                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, autocorrection off, and the AI provider settings (provider, base URL, model). Launch at login and the stored AI API key are left unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

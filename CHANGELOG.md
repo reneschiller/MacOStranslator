@@ -129,3 +129,26 @@ First official release. Summarizes the completed milestones M1–M8:
   (build N)"** button that triggers the installation directly.
 - Released as a PATCH bump (1.2.2, build 7) with a refreshed signed
   `appcast.xml` and release zip.
+
+### 1.2.2 (build 8) — 2026-12-19
+
+### Added
+- **AI provider settings in Preferences (issue #6, part of #5):** Preferences
+  gained an **AI translation** section where you configure your own AI
+  provider for the optional AI pane: a provider preset dropdown (Mistral,
+  OpenAI, OpenRouter — which also provides Claude models — or Custom for any
+  OpenAI-compatible address), a base URL field (prefilled by the preset,
+  editable only for Custom), a masked **API key** field with a show/hide
+  toggle, and a model picker that loads the provider's model list
+  (free-text fallback with a clear error when the list cannot be loaded).
+- The API key is stored in the **macOS Keychain only** — never in plain-text
+  preferences, never logged, never committed — and a **"Remove key"** button
+  deletes it. "Reset to defaults" resets provider/base URL/model but keeps
+  the stored key. Without a stored key, no AI UI exists anywhere in the app.
+- A plain-language privacy note in the section: "When the AI pane is visible,
+  the text you type is sent to the selected provider. The built-in Apple
+  translation always stays fully offline on your Mac."
+- No version bump for this sub-issue (the batch bump to 1.3.0 happens once at
+  parent issue #5); released as a re-release under the existing tag `v1.2.2`
+  with the next unique build number (8) — the release zip and signed
+  `appcast.xml` were replaced and re-signed.

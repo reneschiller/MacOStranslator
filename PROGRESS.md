@@ -22,7 +22,99 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: owner-reported follow-up to #4 — update popup missing; show install/skip popup on detection and an install button in Preferences
+## Current issue: #6 — AI provider settings in Preferences (sub-issue of #5; no version bump, build 8)
+
+- Status: implemented and released as **v1.2.2 (build 8)** — re-release under
+  the existing tag `v1.2.2` per the issue's instruction ("No version bump
+  here — the batch version bump (v1.3.0) happens once at the parent issue
+  #5; during work only the build number increases") and SPEC.md section 13.
+- What changed (plain language): Preferences gained an **"AI translation"**
+  section where the user sets up their own AI provider for the optional AI
+  pane of parent issue #5:
+  - **Provider preset dropdown:** Mistral, OpenAI, OpenRouter (which also
+    provides Claude models), or Custom. Each preset prefills the base URL
+    (Mistral `https://api.mistral.ai/v1`, OpenAI `https://api.openai.com/v1`,
+    OpenRouter `https://openrouter.ai/api/v1`); Custom lets the user type any
+    OpenAI-compatible address. All presets use the same OpenAI-compatible
+    Chat Completions code path.
+  - **API key field:** masked (secure) field with a Show/Hide toggle. "Save
+    key" stores it in the **macOS Keychain only** — never in plain-text
+    preferences, never logged, never committed; "Remove key" deletes it. The
+    key survives app relaunches.
+  - **Model picker:** after saving provider + key, the app fetches the
+    provider's model list (`GET <base URL>/models`) and shows it in a dropdown;
+    the choice is persisted. If the fetch fails (wrong key, unreachable
+    provider), a clear error is shown and the model falls back to a free-text
+    field.
+  - **Privacy note** in the section, exactly as the issue requires: "When
+    the AI pane is visible, the text you type is sent to the selected
+    provider. The built-in Apple translation always stays fully offline on
+    your Mac."
+  - **"Reset to defaults"** resets provider/base URL/model but does NOT
+    delete the stored API key.
+  - Without a key in the Keychain the feature counts as "not configured" and
+    no AI UI exists anywhere in the app (source-guarded: the translator
+    window and app entry point do not reference the AI settings).
+- Code: new `AIProviderSettings.swift` (compiled into app and test targets):
+  `AIProviderPreset` (preset → base URL mapping, pure), `AIKeychainStoring`
+  protocol + real `KeychainAIKeyStore` (Security framework, generic-password
+  item), `AIModelListParser` (pure JSON parsing of the OpenAI-compatible
+  `/models` response), `AIModelListFetching` protocol + real
+  `URLSessionModelListFetcher` (GET `<base URL>/models` with bearer key), and
+  the `@MainActor AIProviderSettings` observable model persisting
+  provider/base URL/model in UserDefaults (the key never touches
+  UserDefaults). `PreferencesView.swift` gained the "AI translation" section
+  and the reset wiring. `project.pbxproj`: new file added to both targets,
+  `CURRENT_PROJECT_VERSION` 7 → 8 (version stays 1.2.2).
+- Tests: 10 new issue-#6 tests — preset→URL mapping, provider/base URL/model
+  persistence across reload, Keychain round-trip through the settings model
+  (save → configured, survives "relaunch", remove → off) plus a guard that the
+  key never lands in UserDefaults, empty-key/failed-save rejection,
+  model-list parsing (sorted IDs, malformed rejected), model fetch success
+  (dropdown populated, first model preselected, choice persists) and failure
+  (clear error + free-text fallback), reset-keeps-the-key, a "no key ⇒ no AI
+  pane anywhere" source guard, and a source-level guard that the Preferences
+  section is fully wired (preset picker, base URL field, secure field +
+  show/hide, Save/Remove key, model picker + free-text fallback, privacy
+  note) and that the reset does not call the Keychain delete. The
+  bundle-version test now expects 1.2.2 / build 8.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) pass —
+  **171 tests green, 0 failures** (161 previous + 10 new). The committed
+  `appcast.xml` announces 1.2.2 (build 8) with a valid EdDSA signature
+  (produced with `sign_update --ed-key-file` and verified with
+  `sign_update --verify`). The built Release .app's Info.plist carries
+  `CFBundleShortVersionString = 1.2.2` and `CFBundleVersion = 8`.
+- Release: GitHub Release **v1.2.2** assets `MacOSTranslator-v1.2.2.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml` were
+  replaced for build 8; `CHANGELOG.md` gained a "1.2.2 (build 8)" entry;
+  SPEC.md section 5 documents the new Preferences section. Actions workflow
+  green on the push.
+- Owner should check next (using the replaced `v1.2.2` release asset
+  `MacOSTranslator-v1.2.2.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Preferences → **AI translation**: with no key stored there is no AI UI
+     anywhere else in the app (the translator still has exactly two panes).
+  3. Pick a provider preset → the base URL fills in automatically (Mistral
+     `https://api.mistral.ai/v1`, OpenAI `https://api.openai.com/v1`,
+     OpenRouter `https://openrouter.ai/api/v1`); pick **Custom** → you can
+     type any address.
+  4. Type an API key → it is masked; use **Show** to reveal it while typing.
+     Click **Save key** → the key is stored in the Mac's Keychain (check:
+     Keychain Access → login keychain → "MacOSTranslator"; it is NOT visible
+     in plain text anywhere in the app). Quit and relaunch → still stored.
+  5. After saving the key, the model dropdown loads the provider's models;
+     pick one → persists across relaunch. With a wrong key or an unreachable
+     Custom address, a clear red error appears and the model field becomes
+     free text.
+  6. **Remove key** deletes it from the Keychain; **Reset to defaults**
+     resets provider/base URL/model but keeps a stored key.
+  7. Menu bar menu bottom line and window title still read
+     **"MacOSTranslator 1.2.2 (build 8)"**.
+  8. On GitHub: release **`v1.2.2`** has the replaced zip and `appcast.xml`
+     assets (announcing build 8 with a valid signature); the Actions workflow
+     ran green; `CHANGELOG.md` has the 1.2.2 build 8 entry.
+
+## Previous issue: owner-reported follow-up to #4 — update popup missing; show install/skip popup on detection and an install button in Preferences
 
 - Status: implemented and released as **v1.2.2 (build 7)** — PATCH bump per
   SPEC.md section 16 (bug fix).

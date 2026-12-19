@@ -47,6 +47,8 @@
 		B0000000000000000000102 /* UpdateSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000102 /* UpdateSettings.swift */; };
 		B0000000000000000000103 /* UpdateSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000102 /* UpdateSettings.swift */; };
 		B0000000000000000000104 /* SparkleUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000103 /* SparkleUpdater.swift */; };
+		B0000000000000000000110 /* AIProviderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000110 /* AIProviderSettings.swift */; };
+		B0000000000000000000111 /* AIProviderSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000110 /* AIProviderSettings.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -105,6 +107,7 @@
 		A0000000000000000000102 /* UpdateSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSettings.swift; sourceTree = "<group>"; };
 		A0000000000000000000103 /* SparkleUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparkleUpdater.swift; sourceTree = "<group>"; };
 		A0000000000000000000104 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A0000000000000000000110 /* AIProviderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderSettings.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -160,6 +163,7 @@
 				A0000000000000000000104 /* Info.plist */,
 				A0000000000000000000102 /* UpdateSettings.swift */,
 				A0000000000000000000103 /* SparkleUpdater.swift */,
+				A0000000000000000000110 /* AIProviderSettings.swift */,
 				A00000000000000000000C0 /* Assets.xcassets */,
 			);
 			path = MacOSTranslator;
@@ -299,6 +303,7 @@
 				B00000000000000000000D0 /* AppVersion.swift in Sources */,
 				B0000000000000000000102 /* UpdateSettings.swift in Sources */,
 				B0000000000000000000104 /* SparkleUpdater.swift in Sources */,
+				B0000000000000000000110 /* AIProviderSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -323,6 +328,7 @@
 				B00000000000000000000B2 /* HistoryStore.swift in Sources */,
 				B00000000000000000000D1 /* AppVersion.swift in Sources */,
 				B0000000000000000000103 /* UpdateSettings.swift in Sources */,
+				B0000000000000000000111 /* AIProviderSettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -395,7 +401,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MacOSTranslator/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -421,7 +427,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "-";
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = MacOSTranslator/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -445,7 +451,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.2.2;
@@ -463,7 +469,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "-";
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.2.2;
