@@ -170,6 +170,7 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 - **Release tags:** releases are tagged **semantically** (`v1.0.0`, `v1.0.1`, `v1.1.0`; PATCH for bugfixes, MINOR for features) and the GitHub tag must always match the app version (`MARKETING_VERSION`). Each version gets a `CHANGELOG.md` line. (The old `m1`–`m7` tags remain as history.)
 - **Release zip contents:** every release zip contains the app, `Install-Update.command`, and `README.md`, and additionally publishes a **signed appcast** (`appcast.xml`) at a stable URL for Sparkle automatic updates.
 - **Build numbers:** Sparkle only offers an update when the feed's version is newer than the installed one, comparing version first and then the build number (`CURRENT_PROJECT_VERSION`). Every release — including a re-release under the same version tag — must therefore use a **unique, increasing build number**, otherwise the update is not detected.
+- **Iterations within one issue:** while an issue is being iterated (fix → owner feedback → fix), do NOT create a new version or a new tag. Keep the version unchanged, only increase `CURRENT_PROJECT_VERSION`, and replace the assets (zip + signed appcast) on the existing `v<version>` release. The version bump happens once, when the issue is accepted.
 - The owner always tests the **standalone app** from the Release, never a debug build inside Xcode. Xcode is the agent's tool; the owner tests the product. This is mandatory since the global shortcut exists, because the Accessibility permission and keyboard event taps behave differently under the Xcode debugger.
 - **Signing:** v1 is for personal use; ad-hoc signing is enough. macOS Gatekeeper blocks apps from unidentified developers on first launch: right-click the app > Open > Open (once per new build). If the app is ever distributed to others, signing + notarization via an Apple Developer membership (~$99/year) becomes a new issue.
 - After replacing the app with a new build, the Accessibility permission may need to be granted again in System Settings › Privacy & Security › Accessibility.
@@ -206,7 +207,8 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 
 ### Versioning per issue
 
-- Bugfix issue → **PATCH** bump (1.0.x); feature or improvement issue → **MINOR** bump (1.x.0); breaking changes only with an explicit owner decision → **MAJOR** bump.
+- Bugfix issue → **PATCH** bump (1.0.x); feature or improvement issue → **MINOR** bump (1.x.0); breaking changes only with an explicit owner decision → **MAJOR** bump. The version bump happens **once per accepted issue**.
+- During iterations within one issue, keep the version and bump only the build number; replace the release assets under the existing tag (see section 13).
 - App version (`MARKETING_VERSION`), GitHub release tag, appcast entry, and CHANGELOG line must always match.
 - **Batching (owner option):** implementation stays one issue per session, but the owner may batch several completed issues into **one release**: a single version bump (MINOR for a feature batch, PATCH for a bugfix batch), one tag, one signed appcast, and one CHANGELOG block listing all issues of the batch.
 
@@ -215,12 +217,14 @@ Testing is the owner's safety net: he cannot read code, so automated tests plus 
 ```text
 Read SPEC.md and PROGRESS.md, then read GitHub issue #N.
 Implement exactly this issue and nothing else, following the
-issue-based workflow in the spec: bump the version as
-appropriate, build with xcodebuild and run the full test
-suite, refresh the signed appcast for the release, commit and
-push until CI is green, attach the release zip (app +
-Install-Update.command + README.md) to the GitHub Release
-tagged v<version> with plain-language notes, add the
+issue-based workflow in the spec: during iterations keep
+the version and only bump the build number (the version is
+bumped once per accepted issue, as appropriate), build with
+xcodebuild and run the full test suite, refresh the signed
+appcast for the release, commit and push until CI is green,
+attach the release zip (app + Install-Update.command +
+README.md) to the GitHub Release tagged v<version> (replacing
+the assets on re-releases) with plain-language notes, add the
 CHANGELOG.md line, update PROGRESS.md, and update SPEC.md if
 the issue changes documented behavior. Explain every change
 in plain, non-technical language. Never change anything
