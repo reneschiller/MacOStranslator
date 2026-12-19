@@ -39,16 +39,22 @@ enum UpdateSigning {
     }
 }
 
-/// The spec-required defaults for the Updates preferences (M9): both on.
+/// The spec-required defaults for the Updates preferences: automatic update
+/// CHECKS are on by default; automatic INSTALL is permanently off (issue #4) —
+/// an update is installed only when the user clicks install in Sparkle's
+/// update dialog.
 enum UpdateSettingsDefaults {
     static let automaticallyChecksForUpdates = true
-    static let automaticallyDownloadsUpdates = true
+    static let automaticallyDownloadsUpdates = false
 }
 
-/// The testable contract of the Preferences "Updates" section: the two
-/// standard Sparkle toggles and a manual "check now". In the app, the section
-/// binds to a live pass-through of the shared SPUUpdater's real properties
-/// (`automaticallyChecksForUpdates`, `automaticallyDownloadsUpdates`,
+/// The testable contract of the Preferences "Updates" section: the
+/// "check for updates automatically" toggle and a manual "check now".
+/// (Issue #4: there is no auto-install toggle anymore — Sparkle must never
+/// download/install silently; the Sparkle-backed implementation forces
+/// `automaticallyDownloadsUpdates` off at launch, see SparkleUpdater.swift.)
+/// In the app, the section binds to a live pass-through of the shared
+/// SPUUpdater's real properties (`automaticallyChecksForUpdates`,
 /// `checkForUpdates`), which Sparkle persists in its standard defaults; this
 /// protocol mirrors that surface so tests can use a mock and no update
 /// machinery runs inside the test suite. Main-actor isolated like the rest
@@ -57,8 +63,6 @@ enum UpdateSettingsDefaults {
 protocol UpdateSettingsControlling {
     /// "Check for updates automatically" (Sparkle checks on its default schedule).
     var automaticallyChecksForUpdates: Bool { get set }
-    /// "Install updates automatically" (download in the background, install on quit).
-    var automaticallyDownloadsUpdates: Bool { get set }
     /// The "Check for updates now" button.
     func checkForUpdatesNow()
 }

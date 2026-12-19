@@ -30,26 +30,29 @@ replaces any older version in `/Applications`, checks that the Accessibility
 permission is still granted, and starts the new version.
 
 **To update later:** from version 1.1.0 on you normally do not need this —
-the app updates itself automatically (see "Automatic updates" below). Keep
-using `Install-Update.command` for the very first install and as a manual
-fallback whenever an automatic update does not work: download the new release
-zip, unzip it, and run its `Install-Update.command` from Terminal again —
-the same steps, it replaces the old version automatically.
+the app checks for new versions on its own and offers them to you (see
+"Automatic updates" below). Keep using `Install-Update.command` for the very
+first install and as a manual fallback whenever an update is not offered:
+download the new release zip, unzip it, and run its
+`Install-Update.command` from Terminal again — the same steps, it replaces
+the old version automatically.
 
 ---
 
 ## Automatic updates (from version 1.1.0)
 
-The app checks for new versions on its own and installs them for you:
+The app checks for new versions on its own and shows you a dialog when one is
+available — you install it with one click:
 
 - Open **Preferences…** (menu bar icon → Preferences…) and look at the
   **Updates** section:
   - **Check for updates automatically** (on by default) — the app checks
     on a regular schedule.
-  - **Install updates automatically** (on by default) — a found update is
-    downloaded in the background and installed when you quit the app.
   - **Check for updates now** — checks immediately and shows a dialog when
     a new version is available.
+- When an update is found, the app shows a dialog offering the new version.
+  The update is installed **only when you click install in that dialog** —
+  the app never quits and installs silently by itself (from version 1.2.1).
 - When an update is installed this way, it comes **without** the browser
   download warning, so it installs without any Gatekeeper prompt.
 - The list of available versions is published as a signed file
@@ -80,8 +83,9 @@ The app checks for new versions on its own and installs them for you:
 - Extras: Copy button, translation history (last 20, stored only on your
   Mac), always-on-top window option, adjustable text size, and a window
   that remembers its position.
-- Automatic updates: the app finds and installs new versions by itself
-  (Preferences → Updates), no download or script needed (from 1.1.0).
+- Automatic updates: the app checks for new versions by itself and offers
+  them in a dialog — you install with one click (Preferences → Updates), no
+  download or script needed (from 1.1.0).
 - Fully offline once the language models are on your Mac (see "First launch"
   below).
 

@@ -98,3 +98,18 @@ First official release. Summarizes the completed milestones M1–M8:
   restarting the app, and are included in "Reset to defaults".
 - Released as a MINOR bump (1.2.0, build 5) with a refreshed signed
   `appcast.xml` and release zip.
+
+## [1.2.1] — 2026-12-19
+
+### Fixed
+- **Bug fix (issue #4):** automatic update *install* is removed. The app still
+  checks for new versions automatically (and "Check for updates now" still
+  works), but a found update is no longer downloaded and installed silently on
+  quit — Sparkle's standard update dialog now informs you about the new
+  version and the update is applied only when **you** click install there.
+  Previously the auto-install quit the app but the old version relaunched, so
+  the update never actually applied. Preferences → Updates no longer offers
+  an "Install updates automatically" toggle; the auto-install option is
+  permanently off inside the app, even if an earlier first-run popup choice
+  had enabled it. Released as a PATCH bump (1.2.1, build 6) with a refreshed
+  signed `appcast.xml` and release zip.

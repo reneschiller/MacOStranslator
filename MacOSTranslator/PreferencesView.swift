@@ -105,10 +105,11 @@ struct PreferencesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            // M9: automatic updates via Sparkle (standard options). The toggles
-            // bind directly to the shared updater's real (persisted) properties,
-            // so they always show Sparkle's actual values — including the choice
-            // made in Sparkle's first-run popup.
+            // Automatic updates via Sparkle: the app checks for updates on its
+            // own; an update is installed only when the user confirms it in
+            // Sparkle's update dialog (issue #4 — no auto-install). The toggle
+            // binds directly to the shared updater's real (persisted) property,
+            // so it always shows Sparkle's actual value.
             if let updater = SparkleUpdateController.shared?.updater {
                 UpdatesSection(updater: updater)
             }
@@ -155,15 +156,16 @@ struct PreferencesView: View {
     }
 }
 
-/// M9: the "Updates" section of Preferences. Both toggles bind DIRECTLY to the
-/// shared SPUUpdater's real properties (which Sparkle persists in its standard
-/// defaults), reading them live on every render and writing straight through on
-/// toggle — so the section always reflects Sparkle's actual settings, including
-/// a choice made in Sparkle's first-run popup, and toggling here really changes
-/// Sparkle's behavior. "Check for updates now" calls the shared updater.
-/// Sparkle shows its standard update dialog when an update is found;
-/// Sparkle-installed updates arrive without the browser quarantine, so they
-/// install without Gatekeeper warnings.
+/// The "Updates" section of Preferences. The "Check for updates
+/// automatically" toggle binds DIRECTLY to the shared SPUUpdater's real
+/// property (which Sparkle persists in its standard defaults), reading it live
+/// on every render and writing straight through on toggle — so the section
+/// always reflects Sparkle's actual setting. "Check for updates now" calls the
+/// shared updater. Sparkle shows its standard update dialog when an update is
+/// found; the update is installed only when the user clicks install there
+/// (issue #4: there is no auto-install, Sparkle never downloads/installs
+/// silently). Sparkle-installed updates arrive without the browser quarantine,
+/// so they install without Gatekeeper warnings.
 /// M10: the section also shows the current version (version + build number,
 /// read from the app bundle) and, once the update feed has been read, the
 /// newest available version from the feed.
@@ -183,13 +185,10 @@ private struct UpdatesSection: View {
             Toggle("Check for updates automatically",
                    isOn: Binding(get: { updater.automaticallyChecksForUpdates },
                                  set: { updater.automaticallyChecksForUpdates = $0 }))
-            Toggle("Install updates automatically",
-                   isOn: Binding(get: { updater.automaticallyDownloadsUpdates },
-                                 set: { updater.automaticallyDownloadsUpdates = $0 }))
             Button("Check for updates now") {
                 updater.checkForUpdates()
             }
-            Text("New versions of MacOSTranslator are downloaded and installed automatically. The first install still uses Install-Update.command from the release zip.")
+            Text("When a new version is available, the app shows a dialog — the update is installed only when you click install there. The first install still uses Install-Update.command from the release zip.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

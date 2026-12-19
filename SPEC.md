@@ -101,6 +101,7 @@ Layout modeled on DeepL / Google Translate:
 | Spell checking | On | Continuous spell checking in the source box via the system spell checker (red underline + right-click suggestions); language follows the selected source language, else automatic detection. Applied live; the translation box never spell-checks |
 | Autocorrection | Off | Automatically replaces misspelled words while typing in the source box (like Notes); applied live |
 | Launch at login | Off | Needed for shortcut to work anytime |
+| Updates | Check for updates automatically: On | Preferences → Updates offers "Check for updates automatically" (default on) and "Check for updates now", plus the current and newest available version. There is **no auto-install**: when Sparkle finds a new version it shows its standard dialog, and the update is installed only when the user clicks install there (issue #4). Sparkle's auto-download/auto-install stays permanently off |
 
 ## 6. Technical Foundation
 

@@ -22,7 +22,66 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #2 — Feature: macOS spell checking in the source text box
+## Current issue: #4 — Bug: auto-install update quits the app but the old version relaunches; remove auto-install, keep auto-check with user-confirmed install
+
+- Status: implemented and released as **v1.2.1 (build 6)** — PATCH bump per
+  SPEC.md section 16 (bug issue).
+- What changed (plain language): the app still checks for new versions
+  automatically, but it no longer installs them silently. When a new version is
+  found, the standard Sparkle dialog appears and the update is applied only
+  when the user clicks install there and relaunches — previously the
+  auto-install quit the app but the old version came back, so the update never
+  actually applied. Preferences → Updates no longer shows an "Install updates
+  automatically" toggle; the auto-install option is permanently switched off
+  inside the app at every launch (so even an earlier "automatically update and
+  install" choice in Sparkle's first-run popup can no longer turn it on).
+- Code: the "Install updates automatically" toggle was removed from the
+  Updates section in `PreferencesView.swift` (caption now explains that an
+  update installs only via the dialog's install button); `SparkleUpdater.swift`
+  now forces `updater.automaticallyDownloadsUpdates = false` right after the
+  updater is created; the `UpdateSettingsControlling` protocol in
+  `UpdateSettings.swift` lost the auto-install property, and
+  `UpdateSettingsDefaults.automaticallyDownloadsUpdates` is now `false`.
+- Tests: the update-settings tests were updated to the new contract
+  (auto-check toggle round-trips and reflects external changes; auto-install
+  default is off), a new source-level guard `testAutoInstallIsRemovedAndPermanentlyOff`
+  proves the Preferences view has no auto-install toggle and the Sparkle
+  controller forces `automaticallyDownloadsUpdates = false`, and the
+  bundle-version test now expects 1.2.1 / build 6.
+- Verification: `xcodebuild build` and `xcodebuild test` (Release) pass —
+  **157 tests green** (155 previous passing + updated update-settings tests +
+  the new issue-#4 guard; the only expected failures before the appcast
+  refresh were the two appcast tests, green again after the signed appcast was
+  regenerated). The committed `appcast.xml` announces 1.2.1 (build 6) with a
+  valid EdDSA signature (produced with `sign_update` and verified with
+  `sign_update --verify` against the private key stored outside the repo; the
+  public key matches the `SUPublicEDKey` embedded in the app). The built
+  Release .app's Info.plist carries `CFBundleShortVersionString = 1.2.1` and
+  `CFBundleVersion = 6`.
+- Release: GitHub Release **v1.2.1** with assets `MacOSTranslator-v1.2.1.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`;
+  `CHANGELOG.md` 1.2.1 entry added; README.md "Automatic updates" section
+  updated; SPEC.md section 5 gained the Updates row documenting auto-check +
+  user-confirmed install. Actions workflow green on the push.
+- Owner should check next (using the `v1.2.1` release asset
+  `MacOSTranslator-v1.2.1.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Preferences → Updates: there is **no "Install updates automatically"
+     toggle** anymore — only "Check for updates automatically" (on) and
+     "Check for updates now"; the section still shows current and newest
+     available version.
+  3. When a newer release exists, wait for the automatic check (or click
+     "Check for updates now") → the standard Sparkle dialog appears offering
+     the update; the app must NOT quit or install by itself. Click **install**
+     in the dialog → after relaunch the menu bar bottom line and window title
+     read **"MacOSTranslator vX.Y.Z (build N)"** with the NEW version.
+  4. Menu bar menu bottom line and window title bar read
+     **"MacOSTranslator 1.2.1 (build 6)"**.
+  5. On GitHub: release **`v1.2.1`** exists with the zip and `appcast.xml`
+     assets; the Actions workflow ran green; `CHANGELOG.md` has the 1.2.1
+     entry.
+
+## Previous issue: #2 — Feature: macOS spell checking in the source text box
 
 - Status: implemented and released as **v1.2.0 (build 5)** — MINOR bump per
   SPEC.md section 16 (feature issue).

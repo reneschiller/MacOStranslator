@@ -1790,14 +1790,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.2.0) and
-        // CURRENT_PROJECT_VERSION (5) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.2.0 and CFBundleVersion = 5.
+        // The test target is built with the same MARKETING_VERSION (1.2.1) and
+        // CURRENT_PROJECT_VERSION (6) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.2.1 and CFBundleVersion = 6.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "5")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.0 (build 5)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.0 (build 5)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.1")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "6")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.1 (build 6)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.1 (build 6)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2032,15 +2032,16 @@ final class MacOSTranslatorTests: XCTestCase {
 
     // MARK: - M9: automatic updates (Sparkle)
 
-    /// Stand-in for the shared Sparkle updater (M9): models the real
-    /// SPUUpdater's behavior — stored, persisted settings that are always
-    /// read live (never cached), plus a "check now" call counter. Records what
-    /// the Preferences "Updates" section does, without touching Sparkle.
+    /// Stand-in for the shared Sparkle updater: models the real SPUUpdater's
+    /// behavior — stored, persisted settings that are always read live (never
+    /// cached), plus a "check now" call counter. Records what the Preferences
+    /// "Updates" section does, without touching Sparkle. Issue #4: there is no
+    /// auto-install setting anymore — auto-download is permanently off.
     @MainActor
     final class MockUpdateSettings: UpdateSettingsControlling {
-        // Persisted "defaults", like Sparkle's SUEnableAutomaticChecks /
-        // SUEnableAutomaticDownload keys. Written externally (e.g. by Sparkle's
-        // first-run popup) as well as through the settings.
+        // Persisted "default", like Sparkle's SUEnableAutomaticChecks key.
+        // Written externally (e.g. by Sparkle's first-run popup) as well as
+        // through the settings.
         let store: UserDefaults
         private(set) var checkNowCalls = 0
 
@@ -2048,7 +2049,6 @@ final class MacOSTranslatorTests: XCTestCase {
             self.store = store
             if store.object(forKey: "automaticallyChecksForUpdates") == nil {
                 store.set(UpdateSettingsDefaults.automaticallyChecksForUpdates, forKey: "automaticallyChecksForUpdates")
-                store.set(UpdateSettingsDefaults.automaticallyDownloadsUpdates, forKey: "automaticallyDownloadsUpdates")
             }
         }
 
@@ -2057,18 +2057,12 @@ final class MacOSTranslatorTests: XCTestCase {
             set { store.set(newValue, forKey: "automaticallyChecksForUpdates") }
         }
 
-        var automaticallyDownloadsUpdates: Bool {
-            get { store.bool(forKey: "automaticallyDownloadsUpdates") }
-            set { store.set(newValue, forKey: "automaticallyDownloadsUpdates") }
-        }
-
         func checkForUpdatesNow() { checkNowCalls += 1 }
 
         /// Simulates an external write, like Sparkle's first-run popup choosing
-        /// "automatically update and install" behind the app's back.
-        func simulateExternalChoice(checks: Bool, downloads: Bool) {
+        /// an update option behind the app's back.
+        func simulateExternalChoice(checks: Bool) {
             store.set(checks, forKey: "automaticallyChecksForUpdates")
-            store.set(downloads, forKey: "automaticallyDownloadsUpdates")
         }
     }
 
@@ -2138,11 +2132,11 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
-    func testUpdateSettingsDefaultsAreOn() {
+    func testUpdateSettingsDefaults() {
         XCTAssertTrue(UpdateSettingsDefaults.automaticallyChecksForUpdates,
                       "\"Check for updates automatically\" must default to on")
-        XCTAssertTrue(UpdateSettingsDefaults.automaticallyDownloadsUpdates,
-                      "\"Install updates automatically\" must default to on")
+        XCTAssertFalse(UpdateSettingsDefaults.automaticallyDownloadsUpdates,
+                       "Auto-install must be permanently off (issue #4): updates install only via the user's click in Sparkle's dialog")
     }
 
     @MainActor
@@ -2150,15 +2144,11 @@ final class MacOSTranslatorTests: XCTestCase {
         // The same contract the Preferences "Updates" section binds to.
         let settings = MockUpdateSettings()
         XCTAssertTrue(settings.automaticallyChecksForUpdates, "Mock starts at the spec default (on)")
-        XCTAssertTrue(settings.automaticallyDownloadsUpdates)
         settings.automaticallyChecksForUpdates = false
-        settings.automaticallyDownloadsUpdates = false
         XCTAssertFalse(settings.automaticallyChecksForUpdates, "The toggle must write through to the updater's setting")
-        XCTAssertFalse(settings.automaticallyDownloadsUpdates)
         // ...and the write must persist, like Sparkle's standard defaults.
         let reloaded = MockUpdateSettings(store: settings.store)
         XCTAssertFalse(reloaded.automaticallyChecksForUpdates, "The toggled-off value must persist")
-        XCTAssertFalse(reloaded.automaticallyDownloadsUpdates)
         settings.checkForUpdatesNow()
         settings.checkForUpdatesNow()
         XCTAssertEqual(settings.checkNowCalls, 2, "\"Check for updates now\" must reach the updater each time")
@@ -2167,39 +2157,55 @@ final class MacOSTranslatorTests: XCTestCase {
     @MainActor
     func testUpdateSettingsReflectAnExternalChoiceImmediately() {
         // Regression test for the M9 owner-reported bug: Sparkle's first-run
-        // popup ("automatically update and install") writes the settings
-        // directly; the Preferences toggles must show the new values, not a
-        // stale copy taken at launch.
+        // popup writes the settings directly; the Preferences toggle must show
+        // the new value, not a stale copy taken at launch.
         let settings = MockUpdateSettings()
         XCTAssertTrue(settings.automaticallyChecksForUpdates)
-        settings.simulateExternalChoice(checks: true, downloads: true)
+        settings.simulateExternalChoice(checks: true)
         XCTAssertTrue(settings.automaticallyChecksForUpdates,
                       "An external change must be visible through the settings immediately")
-        settings.simulateExternalChoice(checks: false, downloads: false)
+        settings.simulateExternalChoice(checks: false)
         XCTAssertFalse(settings.automaticallyChecksForUpdates,
                        "An external change to OFF must also be visible immediately (no caching)")
-        XCTAssertFalse(settings.automaticallyDownloadsUpdates)
     }
 
-    /// Regression guard for the M9 owner-reported bug: the Preferences "Updates"
-    /// toggles must bind DIRECTLY to the shared SPUUpdater's real properties
-    /// (live read, write-through — no cached snapshot), and "Check for updates
-    /// now" must call the shared updater.
-    func testPreferencesBindsTogglesDirectlyToTheSharedUpdater() throws {
+    /// Regression guard for the M9 owner-reported bug: the Preferences
+    /// "Check for updates automatically" toggle must bind DIRECTLY to the
+    /// shared SPUUpdater's real property (live read, write-through — no cached
+    /// snapshot), and "Check for updates now" must call the shared updater.
+    func testPreferencesBindsCheckToggleDirectlyToTheSharedUpdater() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
         XCTAssertTrue(view.contains("get: { updater.automaticallyChecksForUpdates }"),
                       "The 'Check for updates automatically' toggle must read the updater's real property live")
         XCTAssertTrue(view.contains("set: { updater.automaticallyChecksForUpdates = $0 }"),
                       "The toggle must write straight through to the updater's real property")
-        XCTAssertTrue(view.contains("get: { updater.automaticallyDownloadsUpdates }"),
-                      "The 'Install updates automatically' toggle must read the updater's real property live")
-        XCTAssertTrue(view.contains("set: { updater.automaticallyDownloadsUpdates = $0 }"),
-                      "The toggle must write straight through to the updater's real property")
         XCTAssertTrue(view.contains("updater.checkForUpdates()"),
                       "'Check for updates now' must call the shared updater")
         XCTAssertTrue(view.contains("SparkleUpdateController.shared?.updater"),
                       "The section must use the shared updater instance")
+    }
+
+    /// Issue #4: there must be no auto-install anywhere — the Preferences
+    /// "Updates" section must not offer an "Install updates automatically"
+    /// toggle, and the Sparkle-backed controller must force
+    /// `automaticallyDownloadsUpdates` off at launch so Sparkle never
+    /// downloads/installs silently (not even after the first-run popup's
+    /// "automatically update and install" choice).
+    func testAutoInstallIsRemovedAndPermanentlyOff() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertFalse(view.contains("Install updates automatically"),
+                       "Preferences must no longer offer an auto-install toggle")
+        XCTAssertFalse(view.contains("automaticallyDownloadsUpdates"),
+                       "Preferences must no longer bind the auto-download property")
+        let updater = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/SparkleUpdater.swift"), encoding: .utf8)
+        XCTAssertTrue(updater.contains("automaticallyDownloadsUpdates = false"),
+                      "The updater must force auto-download off at launch (issue #4)")
+        // The testable contract mirrors the UI: no auto-install property.
+        let settings = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/UpdateSettings.swift"), encoding: .utf8)
+        XCTAssertFalse(settings.contains("var automaticallyDownloadsUpdates: Bool { get set }"),
+                       "The UpdateSettingsControlling protocol must not expose an auto-install property")
     }
 
 }
