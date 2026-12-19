@@ -22,7 +22,64 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #8 — third AI pane in the translator window (sub-issue of #5; no version bump, build 10)
+## Current issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, build 11)
+
+- Status: implemented and released as **v1.3.0 (build 11)** — the single MINOR
+  batch bump for the whole AI feature per SPEC.md section 16 batching (the
+  sub-issues #6/#7/#8 were built and re-released under `v1.2.2` builds 8–10;
+  this parent session performed the one-time version bump to 1.3.0, build 11).
+- What changed in this batch release (plain language): the app now offers an
+  **optional** AI translation next to the built-in, fully offline Apple
+  translation. Without an API key the app is exactly as before — fully
+  offline, no AI UI anywhere. With a key configured in Preferences → AI
+  translation (stored only in the Mac's Keychain), the translator window gains
+  an "AI" button and a clearly labeled third pane ("Sent to <provider> — not
+  offline.") showing Casual/Professional versions for sentences or a list of
+  alternatives with usage notes for 1–2 words. Errors (wrong key, offline,
+  quota) appear as a clear message in the pane; the Apple translation is never
+  affected. See the issue #6/#7/#8 sections below for the details of each
+  part.
+- Code/docs in this session: `project.pbxproj` MARKETING_VERSION 1.2.2 → 1.3.0,
+  CURRENT_PROJECT_VERSION 10 → 11 (all four configurations); the bundle-version
+  test updated to expect 1.3.0 / build 11; SPEC.md sections 1/2 now state the
+  offline-by-default promise with the optional, clearly labeled AI provider;
+  README.md intro and feature list updated the same way; `appcast.xml`
+  refreshed to announce 1.3.0 (build 11) with a new EdDSA signature;
+  `CHANGELOG.md` gained the 1.3.0 batch block.
+- Verification: `xcodebuild build` (Release) — **BUILD SUCCEEDED**; built app's
+  Info.plist carries `CFBundleShortVersionString = 1.3.0`, `CFBundleVersion =
+  11`. Full test suite via `xcrun xctest` on the Release test bundle:
+  **198 tests green, 0 failures** (CI runs `xcodebuild test` on GitHub runners;
+  in this sandbox the `xcodebuild test` agent process hangs in a kernel
+  `open()` on repo files, so `xcrun xctest` on the Release bundle is the local
+  equivalent, as in previous issues). The committed `appcast.xml` announces
+  1.3.0 (build 11) with a valid EdDSA signature (produced with
+  `sign_update --ed-key-file` and verified with `sign_update --verify`).
+- Release: GitHub Release **v1.3.0** with assets
+  `MacOSTranslator-v1.3.0.zip` (app + `Install-Update.command` + `README.md`)
+  and `appcast.xml`, with plain-language release notes; Actions workflow green
+  on the push.
+- Owner should check next (using the `v1.3.0` release asset
+  `MacOSTranslator-v1.3.0.zip`) — the acceptance checklist of issue #5:
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Without an API key: the app behaves exactly as before — two panes only,
+     no AI UI anywhere, fully offline.
+  3. Preferences → AI translation → save a key → the translator window gains the
+     **"AI" button** and a **third pane** (window wider, ~1050 pt); "AI" hides
+     it again; the choice survives relaunch.
+  4. Type a sentence → stacked **Casual** / **Professional** sections with
+     working copy buttons; type 1–2 words → the **alternatives list with usage
+     notes**. Changing the target language re-requests the AI translation.
+  5. Wrong key or offline → a clear message in the third pane; the Apple
+     translation keeps working instantly.
+  6. The line under the third pane reads "Sent to <provider> — not offline."
+  7. Menu bar menu bottom line and window title read
+     **"MacOSTranslator 1.3.0 (build 11)"**.
+  8. On GitHub: release **`v1.3.0`** has the zip and `appcast.xml` assets
+     (announcing build 11 with a valid signature); the Actions workflow ran
+     green; `CHANGELOG.md` has the 1.3.0 block.
+
+## Previous issue: #8 — third AI pane in the translator window (sub-issue of #5; released under v1.2.2, build 10)
 
 - Status: implemented and released as **v1.2.2 (build 10)** — re-release under
   the existing tag `v1.2.2` per the issue's instruction ("No version bump

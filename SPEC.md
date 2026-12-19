@@ -4,14 +4,14 @@ Copy this document into your repository as `SPEC.md` (root folder). The coding a
 
 ## 1. Vision
 
-A lightweight, fully offline translator app for macOS. It uses Apple's built-in on-device translation (the same engine as the system's translation features), not an online service. It looks and feels like DeepL's desktop app: a two-pane window with a source and a target language box, plus a global shortcut that grabs any selected text from any app and translates it instantly.
+A lightweight translator app for macOS that is **fully offline by default**. It uses Apple's built-in on-device translation (the same engine as the system's translation features), not an online service. It looks and feels like DeepL's desktop app: a two-pane window with a source and a target language box, plus a global shortcut that grabs any selected text from any app and translates it instantly. Optionally (issue #5), the user can configure their own AI provider with their own API key to see a clearly labeled third pane with an AI translation; without a configured key the app is fully offline and shows no AI UI anywhere.
 
 **Why this app exists:** Apple ships no standalone Translate app on macOS (iOS/iPadOS only). On the Mac, system translation is only reachable through the right-click "Translate" context menu — which appears only in apps using standard system text views — and Safari's page translation. This app makes the same on-device translation available everywhere, in any app, via one shortcut, with a proper DeepL-style window. It uses the Translation framework directly, so it does not depend on the context menu being offered by the source app.
 
 ## 2. Core Requirements
 
 **Must have**
-1. Fully offline translation via Apple's Translation framework (on-device models).
+1. Fully offline translation via Apple's Translation framework (on-device models) — this is the default and always-on path. The optional AI pane of issue #5 (own API key, third pane) is the only part that can send text to a user-configured online provider, and it exists only when a key is configured (see sections 4 and 5).
 2. Global trigger: a **user-recordable double-press shortcut** (default: Cmd+C twice quickly, like DeepL) while text is selected in any app opens the translator, fills the source box with the selected text, detects the source language, and translates into the preferred target language from the settings.
 3. Manual mode: user types text into the source box and translates it.
 4. Source and target language selectable via dropdowns in the window; a swap button exchanges the languages.

@@ -1790,14 +1790,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.2.2) and
-        // CURRENT_PROJECT_VERSION (10) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.2.2 and CFBundleVersion = 10.
+        // The test target is built with the same MARKETING_VERSION (1.3.0) and
+        // CURRENT_PROJECT_VERSION (11) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.3.0 and CFBundleVersion = 11.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.2.2")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "10")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.2.2 (build 10)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.2.2 (build 10)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.3.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "11")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.0 (build 11)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.0 (build 11)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)

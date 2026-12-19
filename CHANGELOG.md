@@ -5,6 +5,32 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.3.0] — 2026-12-19
+
+### Added
+- **Optional AI translation next to the built-in offline Apple translation
+  (issue #5, batched with its sub-issues #6–#8), released as one MINOR batch
+  (1.3.0, build 11) per the batching rule in SPEC.md section 16.** The app
+  stays fully offline by default: without a configured API key there is no
+  AI UI anywhere. When you configure your own AI provider in
+  Preferences → **AI translation** (issue #6: provider preset Mistral /
+  OpenAI / OpenRouter / Custom, base URL, your own API key stored only in the
+  Mac's Keychain with a show/hide toggle, and a model picker fed by the
+  provider's model list), the translator window gains an **"AI" button** and a
+  clearly labeled **third pane on the right** (issue #8): a small header with
+  the provider and model, a loading indicator while waiting, and then either
+  two stacked **"Casual"** and **"Professional"** sections (for a sentence)
+  or a **list of alternative translations with usage notes** (for one or two
+  words), each selectable with its own copy button. A line under the pane
+  reads "Sent to <provider> — not offline." Behind the scenes (issue #7) a
+  service layer sends the text about one second after you stop typing (an
+  in-flight request is cancelled when the text changes) and shows clear
+  plain-language errors for an invalid key, no internet, or a reached quota —
+  the built-in Apple translation is never affected and always stays fully
+  offline. The AI results are not added to the local history.
+- SPEC.md (sections 1/2, offline promise) and README.md updated: offline by
+  default; the AI provider is optional and clearly labeled.
+
 ## [1.0.0] — 2026-12-18
 
 First official release. Summarizes the completed milestones M1–M8:

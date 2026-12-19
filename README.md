@@ -1,9 +1,13 @@
 # MacOSTranslator
 
 A small translator app for your Mac. It lives in the menu bar (next to the
-clock) and translates text **completely offline**, using the translation
-engine that Apple already built into macOS — no internet service, no account,
-nothing is sent anywhere.
+clock) and translates text **completely offline by default**, using the
+translation engine that Apple already built into macOS — no internet service,
+no account, nothing is sent anywhere. As an option (from version 1.3.0), you
+can configure your own AI provider with your own API key to get a clearly
+labeled third pane with an AI translation — see "Optional AI translation"
+below. Without a configured key the app stays fully offline and shows no AI
+features at all.
 
 ---
 
@@ -86,11 +90,20 @@ available — you install it with one click:
 - Extras: Copy button, translation history (last 20, stored only on your
   Mac), always-on-top window option, adjustable text size, and a window
   that remembers its position.
+- **Optional AI translation (from 1.3.0):** if you configure your own AI
+  provider in Preferences → **AI translation** (provider preset, your own
+  API key stored only in the Mac's Keychain, and a model), the translator
+  window gains an **"AI" button** and a clearly labeled **third pane** on the
+  right with the AI translation — "Casual" and "Professional" for sentences,
+  or a list of alternatives with usage notes for one or two words. A line under
+  the pane says "Sent to <provider> — not offline." Without a stored API key
+  there is no AI UI anywhere and the app is fully offline.
 - Automatic updates: the app checks for new versions by itself and offers
   them in a dialog — you install with one click (Preferences → Updates), no
   download or script needed (from 1.1.0).
-- Fully offline once the language models are on your Mac (see "First launch"
-  below).
+- Fully offline by default once the language models are on your Mac (see
+  "First launch" below); the optional AI pane is the only part that can use the
+  internet, and only when you configured a provider yourself.
 
 ## First launch
 
