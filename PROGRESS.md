@@ -22,7 +22,18 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: owner-requested UI polish — placeholder in the empty offline box + in-box titles and top-right Copy (v1.4.0, builds 15–18)
+## Current issue: #5 + owner UI polish — **ACCEPTED and CLOSED (2026-12-20)**
+
+Issue #5 (optional AI translation, with sub-issues #6–#8) and the follow-up UI
+polish are **accepted by the owner and closed on GitHub** (state: completed,
+with an acceptance comment on #5). Released as **v1.3.0** (builds 11–13, the
+batched MINOR release of the AI feature) and **v1.4.0** (builds 15–18, the
+owner-driven UI iterations: placeholder in the empty offline box, in-box
+titles "Source text" / "offline translation", Copy inside the offline box at
+top-right with spacing, aligned panes/placeholders/AI text). Next task: the
+highest-priority open issue chosen by the owner.
+
+### Closed issue: owner-requested UI polish — placeholder in the empty offline box + in-box titles and top-right Copy (v1.4.0, builds 15–18)
 
 - Status: implemented and released as **v1.4.0** — MINOR bump per SPEC.md
   section 16 (improvement). Build 15 added the empty-box placeholder and moved
