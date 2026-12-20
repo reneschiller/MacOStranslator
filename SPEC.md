@@ -62,29 +62,33 @@ Layout modeled on DeepL / Google Translate:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│ [Source language ▾][Auto]   ⇄   [Target language ▾]    [AI] │
-│ ┌──────────────────┬───────────┬──────────────────┬─────────┐ │
-│ │                  │           │ Mac OS Offline   │         │ │
-│ │  source text     │           │ Translation  [Copy]│ AI …  │ │
-│ │  (editable)      │           │ (read-only,      │         │ │
-│ │                  │           │  selectable)      │         │ │
-│ ├──────────────────┼───────────┼──────────────────┼─────────┤ │
-│ │ detected: EN · N │           │ [History]        │provider │ │
-│ │ chars [Clear][▶] │           │                  │ · model │ │
-│ └──────────────────┴───────────┴──────────────────┴─────────┘ │
+│ [Source language ▾][Auto]       ⇄       [Target language ▾] [AI] │
+│ ┌──────────────────┐  ┌──────────────────┐  ┌───────────────┐ │
+│ │                  │  │                  │  │               │ │
+│ │  source text     │  │  translation     │  │  AI result    │ │
+│ │  (editable)      │  │  (read-only,     │  │               │ │
+│ │                  │  │   selectable)    │  │               │ │
+│ ├──────────────────┤  ├──────────────────┤  ├───────────────┤ │
+│ │ detected: EN · N │  │ Mac OS Offline   │  │ Mistral · …  │ │
+│ │ chars [Clear]    │  │ Translation [Copy]│  │ Sent to …    │ │
+│ │ [History] [▶]    │  │                  │  │               │ │
+│ └──────────────────┘  └──────────────────┘  └───────────────┘ │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-- Each pane is a column with its own header row, so all headers, text boxes,
-  and footers sit at exactly the same height: the source language dropdown
-  (plus the "Auto" button) above the source box, the target language
-  dropdown above the offline translation box, and — only when an AI provider is
-  configured — the "AI" button at the right edge of that header.
-- The swap button (⇄) sits directly above the divider line between the source
-  pane and the offline target pane.
-- The header controls use fixed widths: opening the AI pane (which grows the
-  window from ~700 pt to ~1050 pt) never resizes or moves the buttons — only
-  the text boxes adjust to the window width.
+- Each pane is a column with its own header row and its own footer line, all
+  of one fixed height, so all headers, text boxes, and footers sit at exactly
+  the same height: the source language dropdown (plus the "Auto" button)
+  above the source box, the target language dropdown above the offline
+  translation box, and — only when an AI provider is configured — the "AI"
+  button at the right edge of that header.
+- The panes are separated by equal fixed-width gaps; there are no divider
+  lines between the text boxes. The swap button (⇄) sits centered above the
+  gap between the source pane and the offline target pane.
+- The header controls use fixed widths (the language dropdowns are wide
+  enough that the full language name is always visible): opening the AI pane
+  (which grows the window from ~700 pt to ~1050 pt) never resizes or moves the
+  buttons — only the text boxes adjust to the window width.
 - Source pane: editable text editor with the Mac's built-in continuous spell
   checking (red underline for misspelled words, correction suggestions in the
   right-click menu, no automatic replacement unless the Autocorrection
@@ -93,12 +97,11 @@ Layout modeled on DeepL / Google Translate:
   the source is set to "Detect language". The translation pane has no spell
   checking.
 - Source pane footer shows the detected language and character count, plus
-  Clear and Translate.
-- Offline target pane: described by its own in-box label "Mac OS Offline
-  Translation" with a Copy button at the box's top-right (same pattern as the
-  AI sections); read-only but selectable text, selected automatically after a
-  shortcut-triggered translation; the bottom window edge no longer carries a
-  Copy button — History stays in this pane's footer.
+  Clear, History, and Translate (in that order).
+- Offline target pane: read-only but selectable text, selected automatically
+  after a shortcut-triggered translation; underneath the box a line shows the
+  description "Mac OS Offline Translation" on the left and a Copy button on
+  the right (the same place where the AI pane shows its info line).
 - Window: compact (~700×360 pt), always-on-top option, remembers position.
 - The language dropdowns list only languages supported by Apple's Translation framework, plus "Detect language" for the source side.
 - Optional third (AI) pane (issues #5–#8): when an AI provider is configured (an API key exists in the Keychain) and the pane is switched on, the window shows three equal panes and its default width grows from ~700 pt to ~1050 pt; it stays resizable and its position is still remembered. An "AI" button at the right edge of the target header shows/hides the pane and the choice is persisted (default: on; "Reset to defaults" leaves it unchanged). The third pane shows a loading indicator while waiting, then either two stacked labeled sections "Casual" and "Professional" (sentence mode) or a list of alternative translations with usage notes (1–2 words), each selectable with its own copy button; on error it shows the service's plain-language message; with an empty source box it shows an "AI translation appears here" placeholder. Underneath the box (so the box aligns with the other two panes) a small line shows the provider + selected model on the left and the privacy reminder "Sent to <provider> — not offline." on the right. The Apple panes are unchanged and never blocked by the AI pane. Without a stored API key no AI UI exists anywhere.

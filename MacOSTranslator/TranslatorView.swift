@@ -3,17 +3,18 @@ import AppKit
 
 /// The translator window. Owner feedback (issue #5 iteration): each pane is a
 /// column with its own header row, so all headers, text boxes, and footers sit
-/// at the same height. The swap button sits directly above the divider
-/// between the source and the offline target pane. The offline target box
-/// carries a description ("Mac OS Offline Translation") and an in-box Copy
-/// button, like the AI sections; the bottom window edge no longer has a Copy
-/// button. The header controls use fixed widths, so opening the AI pane (the
-/// window grows from ~700 to ~1050 pt) never resizes the buttons — only the
-/// text boxes adjust. Issue #8 (sub-issue of #5): when an AI provider is
-/// configured (API key in the Keychain) and the user's toggle is on, a third
-/// equal pane on the right shows the AI translation; an "AI" button at the
-/// right edge of the target column's header shows/hides it. The AI pane shows
-/// its provider + model line underneath the box, next to the privacy line.
+/// at the same height. The panes are separated by equal fixed-width gaps (no
+/// divider lines); the swap arrows sit centered above the first gap, between
+/// the source and the offline target pane. The offline target box shows its
+/// description ("Mac OS Offline Translation") and its Copy button in a line
+/// underneath the box, like the AI pane's bottom line. The header controls use
+/// fixed widths, so opening the AI pane (the window grows from ~700 to ~1050 pt)
+/// never resizes the buttons — only the text boxes adjust. Issue #8
+/// (sub-issue of #5): when an AI provider is configured (API key in the
+/// Keychain) and the user's toggle is on, a third equal pane on the right shows
+/// the AI translation; an "AI" button at the right edge of the target column's
+/// header shows/hides it. The AI pane shows its provider + model line
+/// underneath the box, next to the privacy line.
 struct TranslatorView: View {
     @StateObject private var viewModel = TranslatorViewModel(
         service: SystemTranslationService(),
@@ -34,6 +35,19 @@ struct TranslatorView: View {
     /// Fixed height of every pane's header row, so the text boxes of all
     /// panes start at exactly the same height.
     private static let headerHeight: CGFloat = 26
+
+    /// Fixed height of every pane's footer/bottom line, so the text boxes of
+    /// all panes also end at exactly the same height.
+    private static let footerHeight: CGFloat = 24
+
+    /// Fixed gap between two panes — the same everywhere, so the text boxes
+    /// have equal distances to each other. No divider lines are drawn.
+    private static let gapWidth: CGFloat = 24
+
+    /// Fixed width of the language dropdowns, wide enough that the full
+    /// label + selected language stay visible; they never resize with the
+    /// window.
+    private static let pickerWidth: CGFloat = 250
 
     var body: some View {
         VStack(spacing: 8) {
@@ -61,8 +75,9 @@ struct TranslatorView: View {
                                 Text(language.name).tag(SupportedLanguage?.some(language))
                             }
                         }
-                        // Fixed width: header controls never resize with the window.
-                        .frame(width: 190)
+                        // Fixed width: header controls never resize with the
+                        // window; wide enough for the full language text.
+                        .frame(width: Self.pickerWidth)
 
                         // M6 acceptance: small control to switch back to
                         // auto-detect when a fixed source is active (e.g. after a
@@ -125,28 +140,32 @@ struct TranslatorView: View {
                                 .scaleEffect(0.7)
                         }
                         // M7 owner request: Clear empties the source box (and
-                        // with it the translation); sits left of Translate.
+                        // with it the translation); sits left of History, which
+                        // sits left of Translate (owner feedback).
                         Button("Clear") {
                             viewModel.clearSource()
                         }
                         .disabled(viewModel.sourceText.isEmpty)
                         .help("Clear the source text")
+                        Button {
+                            viewModel.showsHistory = true
+                        } label: {
+                            Label("History", systemImage: "clock.arrow.counterclockwise")
+                        }
+                        .help("Show recent translations")
                         Button("Translate") {
                             Task { await viewModel.translateNow() }
                         }
                         .keyboardShortcut(.defaultAction)
                     }
+                    .frame(height: Self.footerHeight)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.trailing, 8)
 
-                // Owner feedback: the swap (language toggle) arrows sit
-                // directly above the divider between the source and the
-                // offline target pane.
+                // Owner feedback: equal fixed gap between the panes, no
+                // divider line; the swap (language toggle) arrows sit
+                // centered above the gap between source and offline target.
                 ZStack(alignment: .top) {
-                    Rectangle()
-                        .fill(Color(nsColor: .separatorColor))
-                        .frame(width: 2)
                     Button {
                         Task { await viewModel.swapLanguages() }
                     } label: {
@@ -155,7 +174,7 @@ struct TranslatorView: View {
                     .buttonStyle(.borderless)
                     .help("Swap languages")
                 }
-                .frame(width: 28)
+                .frame(width: Self.gapWidth)
 
                 // MARK: Offline target column — target language dropdown above
                 // the offline translation box; the AI toggle sits at the right
@@ -167,8 +186,9 @@ struct TranslatorView: View {
                                 Text(language.name).tag(language)
                             }
                         }
-                        // Fixed width: header controls never resize with the window.
-                        .frame(width: 190)
+                        // Fixed width: header controls never resize with the
+                        // window; wide enough for the full language text.
+                        .frame(width: Self.pickerWidth)
                         Spacer()
                         // Issue #8: show/hide toggle for the third (AI) pane, at
                         // the right edge above the offline target box. Only
@@ -188,9 +208,7 @@ struct TranslatorView: View {
                     .frame(height: Self.headerHeight)
 
                     // M6: read-only, selectable result; after a shortcut-triggered
-                    // translation the result is selected automatically. The box
-                    // has its own description and an in-box Copy button (owner
-                    // feedback: same pattern as the AI pane's sections).
+                    // translation the result is selected automatically.
                     let isError = viewModel.errorMessage != nil && viewModel.translation.isEmpty
                     let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
                     ZStack(alignment: .topLeading) {
@@ -200,57 +218,44 @@ struct TranslatorView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                             )
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text("Mac OS Offline Translation")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
-                                    viewModel.copyTranslation()
-                                }
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
-                                .disabled(viewModel.translation.isEmpty)
-                                .help("Copy the translation to the clipboard")
-                            }
-                            .padding(.leading, 8)
-                            .padding(.top, 8)
-                            // Issue #2: the translation (output) box stays without
-                            // spell checking.
-                            TextPane(text: .constant(output),
-                                     isEditable: false,
-                                     isError: isError,
-                                     selectAllSignal: $viewModel.selectResultSignal,
-                                     fontSize: paneFontSize,
-                                     isSpellCheckingEnabled: false,
-                                     isAutocorrectionEnabled: false,
-                                     spellCheckLanguage: nil)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                        // Issue #2: the translation (output) box stays without
+                        // spell checking.
+                        TextPane(text: .constant(output),
+                                 isEditable: false,
+                                 isError: isError,
+                                 selectAllSignal: $viewModel.selectResultSignal,
+                                 fontSize: paneFontSize,
+                                 isSpellCheckingEnabled: false,
+                                 isAutocorrectionEnabled: false,
+                                 spellCheckLanguage: nil)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    HStack {
-                        // M7 owner request: History opens from the right pane's
-                        // footer. (The Copy button moved inside the box above.)
-                        Button {
-                            viewModel.showsHistory = true
-                        } label: {
-                            Label("History", systemImage: "clock.arrow.counterclockwise")
-                        }
-                        .help("Show recent translations")
+                    // Owner feedback: the offline box's description and its Copy
+                    // button live in a line underneath the box — the same place
+                    // where the AI pane shows provider + model and the privacy
+                    // line.
+                    HStack(spacing: 4) {
+                        Text("Mac OS Offline Translation")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         Spacer()
+                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
+                            viewModel.copyTranslation()
+                        }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                        .disabled(viewModel.translation.isEmpty)
+                        .help("Copy the translation to the clipboard")
                     }
+                    .frame(height: Self.footerHeight)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.leading, 8)
 
-                // Issue #8: the optional third (AI) pane, separated by the same
-                // 2 pt divider. Three equal panes when shown.
+                // Owner feedback: same equal fixed gap before the AI pane —
+                // no divider line. Three equal panes when shown.
                 if aiPane.showsPane {
-                    Rectangle()
-                        .fill(Color(nsColor: .separatorColor))
-                        .frame(width: 2)
+                    Color.clear
+                        .frame(width: Self.gapWidth)
 
                     VStack(alignment: .leading, spacing: 4) {
                         // Empty header row keeps the AI box at the same height as
@@ -263,7 +268,6 @@ struct TranslatorView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.leading, 8)
                 }
             }
 
@@ -410,7 +414,9 @@ struct AIPaneView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Underneath the box: provider + selected model on the left, the
-            // plain-language privacy reminder on the right.
+            // plain-language privacy reminder on the right. Same fixed footer
+            // height as the other panes (24), so the boxes end at the same
+            // height.
             HStack(spacing: 4) {
                 Text(pane.headerLine)
                     .font(.caption2)
@@ -420,6 +426,7 @@ struct AIPaneView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            .frame(height: 24)
         }
     }
 }

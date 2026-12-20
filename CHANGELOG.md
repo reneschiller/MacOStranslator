@@ -55,6 +55,26 @@ always matches the app version (e.g. `v1.0.0`).
   ~700 to ~1050 pt) no longer resizes or shifts the buttons — only the text
   boxes adjust to the window width.
 
+### 1.3.0 (build 13) — 2026-12-20
+
+### Changed
+- **Translator window fine-tuning (more owner feedback on issue #5), released
+  as a re-release under the same tag `v1.3.0` with the next unique build
+  number (13) — version stays 1.3.0 per SPEC.md section 13; the release zip
+  and signed `appcast.xml` were replaced and re-signed.**
+- The thin divider lines between the text boxes are removed; all panes are now
+  separated by the same fixed gap, so the text boxes have equal distances to
+  each other. The swap arrows (⇄) sit centered above the gap between the
+  source and the offline translation box.
+- The **History** button moved from the offline pane's footer into the source
+  pane's footer, between **Clear** and **Translate**.
+- The **"Mac OS Offline Translation"** label moved from inside the offline box
+  to a line underneath the box — the same place where the AI pane shows
+  provider + model and the privacy line; the Copy button sits at the right of
+  that bottom line.
+- The language dropdowns are wider (fixed 250 pt), so the full language name
+  (e.g. "Detect language") is always visible.
+
 ## [1.0.0] — 2026-12-18
 
 First official release. Summarizes the completed milestones M1–M8:

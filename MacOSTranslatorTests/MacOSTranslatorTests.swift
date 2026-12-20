@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.3.0) and
-        // CURRENT_PROJECT_VERSION (12) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.3.0 and CFBundleVersion = 12.
+        // CURRENT_PROJECT_VERSION (13) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.3.0 and CFBundleVersion = 13.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.3.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "12")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.0 (build 12)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.0 (build 12)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "13")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.0 (build 13)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.0 (build 13)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3155,21 +3155,39 @@ final class MacOSTranslatorTests: XCTestCase {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
         XCTAssertTrue(view.contains("headerHeight"), "all pane header rows must share one fixed height so the text boxes align")
+        XCTAssertTrue(view.contains("footerHeight"), "all pane footer/bottom lines must share one fixed height so the boxes end aligned")
         XCTAssertTrue(view.contains("Picker(\"Source language\""), "the source language dropdown must sit above the source box")
         XCTAssertTrue(view.contains("Picker(\"Target language\""), "the target language dropdown must sit above the offline target box")
-        XCTAssertTrue(view.contains("frame(width: 190)"), "header controls must use fixed widths and never resize with the window")
-        XCTAssertTrue(view.contains("ZStack(alignment: .top)"), "the swap button must sit directly above the divider between source and target pane")
-        XCTAssertTrue(view.contains("arrow.left.arrow.right"), "the swap arrows must be the language toggle above the divider")
-        XCTAssertTrue(view.contains("Text(\"Mac OS Offline Translation\")"), "the offline box must carry its own description")
-        XCTAssertTrue(view.contains("Button(viewModel.copyConfirmation ? \"Copied\" : \"Copy\")"), "the offline box must have an in-box Copy button like the AI sections")
+        XCTAssertTrue(view.contains("pickerWidth: CGFloat = 250"), "the dropdowns must be wide enough to show the full language text, at a fixed width")
+        XCTAssertTrue(view.contains("frame(width: Self.pickerWidth)"), "header controls must use fixed widths and never resize with the window")
+        // Equal gaps between all panes, and no divider lines at all.
+        XCTAssertEqual(view.components(separatedBy: "frame(width: Self.gapWidth)").count - 1, 2,
+                       "exactly two fixed-width gaps (source|target and target|AI) must separate the panes equally")
+        XCTAssertFalse(view.contains("Rectangle()"), "the thin divider lines between the panes must be removed")
+        XCTAssertTrue(view.contains("ZStack(alignment: .top)"), "the swap button must sit centered above the gap between source and target pane")
+        XCTAssertTrue(view.contains("arrow.left.arrow.right"), "the swap arrows must be the language toggle above the gap")
+        // The offline box's description + Copy button sit in a line UNDER the box.
+        let boxRange = view.range(of: "TextPane(text: .constant(output)")
+        let labelRange = view.range(of: "Text(\"Mac OS Offline Translation\")")
+        XCTAssertTrue(view.contains("Button(viewModel.copyConfirmation ? \"Copied\" : \"Copy\")"), "the offline box must have its own Copy button")
+        XCTAssertNotNil(boxRange)
+        XCTAssertNotNil(labelRange)
+        if let boxRange, let labelRange {
+            XCTAssertTrue(labelRange.lowerBound > boxRange.upperBound,
+                          "\"Mac OS Offline Translation\" must sit at the bottom of the offline textbox, like the AI box's bottom line")
+        }
         XCTAssertTrue(view.contains("Text(pane.headerLine)"), "the AI provider + model line must be shown (underneath the AI box)")
-        // The bottom window edge must no longer hold a Copy button: the
-        // offline pane's footer keeps only History; the Copy buttons live
-        // inside the boxes (offline box + AI sections).
-        XCTAssertTrue(view.contains("viewModel.showsHistory = true"), "History must stay available in the offline pane's footer")
-        let afterFooterMarker = view.components(separatedBy: "Label(\"History\", systemImage:").last ?? ""
-        let offlineFooter = afterFooterMarker.components(separatedBy: "if aiPane.showsPane").first ?? ""
-        XCTAssertFalse(offlineFooter.contains("Copy"), "the bottom window edge must not contain a Copy button anymore")
+        // History sits between Clear and Translate in the source pane's footer.
+        let clearRange = view.range(of: "Button(\"Clear\")")
+        let historyRange = view.range(of: "Label(\"History\", systemImage:")
+        let translateRange = view.range(of: "Button(\"Translate\")")
+        XCTAssertNotNil(clearRange)
+        XCTAssertNotNil(historyRange)
+        XCTAssertNotNil(translateRange)
+        if let clearRange, let historyRange, let translateRange {
+            XCTAssertTrue(clearRange.lowerBound < historyRange.lowerBound && historyRange.lowerBound < translateRange.lowerBound,
+                          "History must sit between Clear and Translate")
+        }
     }
 
 }

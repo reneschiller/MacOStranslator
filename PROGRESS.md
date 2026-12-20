@@ -22,13 +22,13 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, builds 11–12)
+## Current issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, builds 11–13)
 
 - Status: implemented and released as **v1.3.0** — the single MINOR batch bump
   for the whole AI feature per SPEC.md section 16 batching (the sub-issues
   #6/#7/#8 were built and re-released under `v1.2.2` builds 8–10; the parent
   session performed the one-time version bump to 1.3.0). Build 11 was the initial
-  1.3.0 release; **build 12** is an owner-feedback UI iteration on issue #5
+  1.3.0 release; **builds 12 and 13** are owner-feedback UI iterations on issue #5
   (version unchanged, only the build number increased; the assets on the
   `v1.3.0` release were replaced and the appcast re-signed, per SPEC.md
   section 13).
@@ -45,16 +45,23 @@ owner has accepted it.
   <provider> — not offline." line. Header controls use fixed widths, so
   opening the AI pane (window grows ~700 → ~1050 pt) never resizes or shifts
   the buttons — only the text boxes adjust.
-- Code: `TranslatorView.swift` restructured into per-pane columns (fixed
-  header height 26, fixed-width pickers 190 pt, swap button overlaid on the
+- Code (build 12): `TranslatorView.swift` restructured into per-pane columns
+  (fixed header height 26, fixed-width pickers, swap button overlaid on the
   source/target divider, AI toggle at the right edge of the target header,
   in-box Copy + description in the offline box, AI provider/model line
   moved to the bottom of the AI pane); one new source-level guard test
-  (`testTranslatorViewUsesAlignedPerPaneColumns`); `project.pbxproj`
-  CURRENT_PROJECT_VERSION 11 → 12 (version stays 1.3.0); bundle-version test
-  expects 1.3.0 / build 12; SPEC.md section 4 documents the new layout;
-  `appcast.xml` announces 1.3.0 (build 12) with a new verified EdDSA
-  signature; `CHANGELOG.md` gained a "1.3.0 (build 12)" entry.
+  (`testTranslatorViewUsesAlignedPerPaneColumns`).
+- Code (build 13, further owner feedback): divider lines between the panes
+  removed and replaced by equal fixed 24 pt gaps (`gapWidth`); swap arrows
+  centered above the first gap; History button moved into the source footer
+  between Clear and Translate; "Mac OS Offline Translation" label + Copy
+  button moved to a bottom line under the offline box (same place as the AI
+  pane's bottom line, fixed footer height 24); language pickers widened to a
+  fixed 250 pt so the full text is visible; the layout guard test updated.
+  `project.pbxproj` CURRENT_PROJECT_VERSION 12 → 13 (version stays 1.3.0);
+  bundle-version test expects 1.3.0 / build 13; SPEC.md section 4 documents
+  the layout; `appcast.xml` announces 1.3.0 (build 13) with a new verified
+  EdDSA signature; `CHANGELOG.md` gained "1.3.0 (build 13)" entries.
 - Verification: `xcodebuild build` / `build-for-testing` (Release) — BUILD
   SUCCEEDED; built app's Info.plist carries 1.3.0 / 12. Full suite via
   `xcrun xctest` on the Release test bundle: **199 tests, 198 green** — the
@@ -112,22 +119,25 @@ owner has accepted it.
      translation keeps working instantly.
   6. The line under the third pane reads "Sent to <provider> — not offline."
   7. Menu bar menu bottom line and window title read
-     **"MacOSTranslator 1.3.0 (build 12)"**.
-  8. Layout (build 12): source dropdown + Auto sit above the source box, the
-     target dropdown above the offline box, the **AI** button at the right
-     edge of that header, and the **⇄ swap arrows directly above the
-     divider** between source and offline box. All three text boxes (with AI
-     pane open) start at the same height. The offline box shows the label
-     **"Mac OS Offline Translation"** with a **Copy** button inside the box
-     at the top-right; there is **no Copy button at the bottom window edge**
-     anymore (History is still there). The AI pane shows **provider + model
-     underneath the box**, next to "Sent to <provider> — not offline."
-     Opening/closing the AI pane widens the window (~700 ↔ ~1050 pt) but the
-     header buttons keep their size and position — only the text boxes adjust.
+     **"MacOSTranslator 1.3.0 (build 13)"**.
+  8. Layout (builds 12–13): source dropdown + Auto sit above the source box,
+     the target dropdown above the offline box, the **AI** button at the
+     right edge of that header, and the **⇄ swap arrows centered above the
+     gap** between source and offline box. All text boxes (with the AI pane
+     open) start AND end at the same height, with **equal gaps** between them
+     and **no divider lines**. The source footer reads detected language +
+     character count on the left, then **Clear, History, Translate**. The
+     offline box has a bottom line underneath: **"Mac OS Offline
+     Translation"** on the left, **Copy** on the right. The AI pane shows
+     **provider + model** underneath its box, next to "Sent to <provider> —
+     not offline." The language dropdowns are wide enough to show the full
+     text (e.g. "Detect language"). Opening/closing the AI pane widens the
+     window (~700 ↔ ~1050 pt) but the header buttons keep their size and
+     position — only the text boxes adjust.
   9. On GitHub: release **`v1.3.0`** has the replaced zip and `appcast.xml`
-     assets (announcing build 12 with a valid signature); the Actions
-     workflow ran green; `CHANGELOG.md` has the 1.3.0 block and the build 12
-     entry.
+     assets (announcing build 13 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.3.0 block and the build
+     12/13 entries.
 
 ## Previous issue: #8 — third AI pane in the translator window (sub-issue of #5; released under v1.2.2, build 10)
 
