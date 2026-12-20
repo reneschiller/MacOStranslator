@@ -165,5 +165,21 @@ final class SparkleUpdateController {
         // Issue #4: never auto-download/auto-install. Updates install only via
         // the user's click (popup or Preferences button).
         updater.automaticallyDownloadsUpdates = false
+        scheduleLaunchUpdateCheck()
+    }
+
+    /// Owner-reported: Sparkle's own schedule only checks once a day (and at
+    /// launch only when overdue), so a freshly published version could go
+    /// unnoticed until the next day. Run an automatic update check shortly
+    /// after every app launch instead: when it detects a new version, our user
+    /// driver's install/skip popup appears right away.
+    private func scheduleLaunchUpdateCheck() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self else { return }
+            guard updater.automaticallyChecksForUpdates,
+                  updater.canCheckForUpdates,
+                  !updater.sessionInProgress else { return }
+            updater.checkForUpdatesInBackground()
+        }
     }
 }

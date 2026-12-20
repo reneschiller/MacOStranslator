@@ -22,7 +22,51 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, builds 11–13)
+## Current issue: owner-reported follow-up on update checks — run the automatic update check right after app launch
+
+- Status: implemented and released as **v1.3.1 (build 14)** — PATCH bump per
+  SPEC.md section 16 (bug fix).
+- What changed (plain language): previously the automatic update check only ran
+  on Sparkle's regular (daily) schedule, so opening the app did **not** trigger
+  a check and a freshly published version could go unnoticed. Now, a few
+  seconds after every app launch, the app runs an automatic update check (when
+  "Check for updates automatically" is on); if a new version is detected, the
+  install/skip popup appears right away. Manual "Check for updates now" and the
+  Preferences "Install update" button are unchanged, and there is still no
+  silent auto-install (issues #4/#5 behavior kept).
+- Code: `SparkleUpdateController` (in `SparkleUpdater.swift`) now schedules a
+  background update check ~5 s after the updater starts, gated on
+  `automaticallyChecksForUpdates` and on no check already running. The check
+  goes through the existing `UpdatePromptUserDriver`, so a detected update shows
+  the same popup as before.
+- Tests: new guard `testLaunchUpdateCheckIsScheduled` (launch check scheduled,
+  runs as a background check, respects the auto-check toggle, delayed until
+  after launch); bundle-version test now expects 1.3.1 / build 14.
+- Verification: `xcodebuild build` (Release) passes. Full suite: **200 tests,
+  0 failures from this change** — the single failing test
+  (`testAIPaneDefaultServiceNeedsAKey`, AI pane from issue #5) also fails on
+  clean HEAD in this sandbox (it expects no network; the sandbox has network),
+  so it is pre-existing and unrelated; CI on GitHub runners is authoritative.
+  The committed `appcast.xml` announces 1.3.1 (build 14) with a valid EdDSA
+  signature (`sign_update`, verified with `sign_update --verify`).
+- Release: GitHub Release **v1.3.1** with assets `MacOSTranslator-v1.3.1.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`;
+  `CHANGELOG.md` 1.3.1 entry added; README.md and SPEC.md section 5 updated.
+- Owner should check next (using the `v1.3.1` release asset
+  `MacOSTranslator-v1.3.1.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Quit the app, publish/point at a newer appcast version, relaunch the app →
+     within a few seconds after opening, the install/skip popup must appear
+     automatically (no manual check needed).
+  3. With the current feed (no newer version), launching shows no popup and
+     "Check for updates now" still reports up to date.
+  4. Menu bar bottom line and window title read **"MacOSTranslator 1.3.1
+     (build 14)"**.
+  5. On GitHub: release **`v1.3.1`** exists with the zip and `appcast.xml`
+     assets; the Actions workflow ran green; `CHANGELOG.md` has the 1.3.1
+     entry.
+
+## Previous issue: #5 — optional AI translation (parent issue; batched MINOR release v1.3.0, builds 11–13)
 
 - Status: implemented and released as **v1.3.0** — the single MINOR batch bump
   for the whole AI feature per SPEC.md section 16 batching (the sub-issues

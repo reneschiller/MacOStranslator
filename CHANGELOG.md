@@ -5,6 +5,18 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.3.1] — 2026-12-20
+
+### Fixed
+- **Automatic update check now also runs shortly after every app launch
+  (owner-reported):** previously the background check only ran on Sparkle's
+  daily schedule, so a newly published version could go unnoticed until the
+  next day even though the app had just been opened. Now a few seconds after
+  the app opens, it checks for updates (when "Check for updates automatically"
+  is on); if a new version is found, the install/skip popup appears right away.
+  Released as a PATCH bump (1.3.1, build 14) with a refreshed signed
+  `appcast.xml` and release zip.
+
 ## [1.3.0] — 2026-12-19
 
 ### Added

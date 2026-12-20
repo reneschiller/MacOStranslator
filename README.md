@@ -51,13 +51,15 @@ available — you install it with one click:
 - Open **Preferences…** (menu bar icon → Preferences…) and look at the
   **Updates** section:
   - **Check for updates automatically** (on by default) — the app checks
-    on a regular schedule.
+    on a regular schedule **and also a few seconds after every app launch**,
+    so a newly published version is noticed right away (from version 1.3.1).
   - **Check for updates now** — checks immediately.
   - **Install update …** — appears when a check has found a newer version;
     clicking it installs that update right away.
-- Whenever a check (automatic or manual) finds a new version, a **popup
-  window** appears (the app comes to the front) telling you the new version
-  and asking **Install Update** or **Skip This Version** (from version 1.2.2).
+- Whenever a check (launch, automatic, or manual) finds a new version, a
+  **popup window** appears (the app comes to the front) telling you the new
+  version and asking **Install Update** or **Skip This Version** (from
+  version 1.2.2).
   The update is installed **only when you click install** — the app never
   quits and installs silently by itself (from version 1.2.1).
 - When an update is installed this way, it comes **without** the browser

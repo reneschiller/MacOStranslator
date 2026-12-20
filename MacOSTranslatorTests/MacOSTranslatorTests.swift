@@ -1790,14 +1790,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.3.0) and
-        // CURRENT_PROJECT_VERSION (13) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.3.0 and CFBundleVersion = 13.
+        // The test target is built with the same MARKETING_VERSION (1.3.1) and
+        // CURRENT_PROJECT_VERSION (14) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.3.1 and CFBundleVersion = 14.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.3.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "13")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.0 (build 13)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.0 (build 13)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.3.1")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "14")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.3.1 (build 14)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.3.1 (build 14)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2287,6 +2287,24 @@ final class MacOSTranslatorTests: XCTestCase {
                       "Preferences must show the install button when an update is pending")
         XCTAssertTrue(view.contains("promptStore.installPendingUpdate()"),
                       "The install button must trigger the update")
+    }
+
+    /// Owner-reported: an automatic update check must also run shortly after
+    /// every app launch (Sparkle's own schedule alone checks only once a day),
+    /// so a newly published version triggers the popup right after opening the
+    /// app. Guard that the launch check is scheduled and respects the
+    /// "check automatically" toggle.
+    func testLaunchUpdateCheckIsScheduled() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let updater = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/SparkleUpdater.swift"), encoding: .utf8)
+        XCTAssertTrue(updater.contains("scheduleLaunchUpdateCheck()"),
+                      "The controller must schedule an update check at launch")
+        XCTAssertTrue(updater.contains("updater.checkForUpdatesInBackground()"),
+                      "The launch check must run as a background update check")
+        XCTAssertTrue(updater.contains("updater.automaticallyChecksForUpdates"),
+                      "The launch check must respect the 'Check for updates automatically' toggle")
+        XCTAssertTrue(updater.contains("asyncAfter"),
+                      "The launch check must be delayed until the app has finished launching")
     }
 
     // MARK: - Issue #6: AI provider settings in Preferences
