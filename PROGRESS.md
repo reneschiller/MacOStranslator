@@ -22,7 +22,7 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: owner-requested UI polish — placeholder in the empty offline box + in-box titles and top-right Copy (v1.4.0, builds 15–17)
+## Current issue: owner-requested UI polish — placeholder in the empty offline box + in-box titles and top-right Copy (v1.4.0, builds 15–18)
 
 - Status: implemented and released as **v1.4.0** — MINOR bump per SPEC.md
   section 16 (improvement). Build 15 added the empty-box placeholder and moved
@@ -50,25 +50,29 @@ owner has accepted it.
   AI sections' copy buttons). The "Mac OS Offline Translation" caption stays
   in the line under the box.
 - Code (build 17, further owner feedback): all in-box title rows now share one
-  fixed height (`inBoxTitleHeight` = 24) and the AI pane got an empty title row
-  of the same height, so **"AI translation appears here" starts at the same
-  height** as the other boxes' placeholders; the offline box's title row now
+  fixed height (`inBoxTitleHeight` = 24); the offline box's title row now
   keeps **8 pt of space to the right inner box frame** for its Copy button
-  (like the AI sections' copy buttons). `project.pbxproj`
-  CURRENT_PROJECT_VERSION 16 → 17 (version stays 1.4.0).
+  (like the AI sections' copy buttons).
+- Code (build 18, further owner feedback): real AI content (loading indicator,
+  error, Casual/Professional sections) now starts at the very top of the AI
+  box, so the **AI inline text aligns with the inline text of the source and
+  offline boxes**; only the empty-source placeholder "AI translation appears
+  here" sits below an empty title row of the same fixed height (24), so it stays
+  aligned with the other boxes' placeholders. `project.pbxproj`
+  CURRENT_PROJECT_VERSION 17 → 18 (version stays 1.4.0).
 - Tests: guard `testBoxesHaveInBoxTitlesAndTopRightCopyButton` extended
   (shared `inBoxTitleHeight`, empty title row above the AI placeholder,
   trailing 8 pt padding on the offline title row); bundle-version test expects
-  1.4.0 / build 17.
+  1.4.0 / build 18.
 - Verification: `xcodebuild build-for-testing` (Release) passes; full suite
   **201 tests**, only the known pre-existing sandbox-only
   `testAIPaneDefaultServiceNeedsAKey` failure (reads the real login Keychain;
-  green on the clean CI runner). `appcast.xml` re-signed for 1.4.0 (build 17),
+  green on the clean CI runner). `appcast.xml` re-signed for 1.4.0 (build 18),
   signature verified with `sign_update --verify`.
 - Release: GitHub Release **v1.4.0** assets `MacOSTranslator-v1.4.0.zip`
   (app + `Install-Update.command` + `README.md`) and `appcast.xml` replaced
-  for build 16; `CHANGELOG.md` gained a "1.4.0 (build 16)" entry; SPEC.md
-  section 4 updated (diagram + in-box titles).
+  for build 18; `CHANGELOG.md` gained "1.4.0 (build 16/17/18)" entries; SPEC.md
+  section 4 updated (diagram + in-box titles + AI content alignment).
 - Owner should check next (using the replaced `v1.4.0` release asset
   `MacOSTranslator-v1.4.0.zip`):
   1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
@@ -86,10 +90,13 @@ owner has accepted it.
   4. With an empty source box, the placeholder **"AI translation appears
      here"** in the AI pane starts at exactly the same height as the
      placeholders in the source and offline boxes.
-  5. Menu bar bottom line and window title read **"MacOSTranslator 1.4.0
-     (build 17)"**.
-  6. On GitHub: release **`v1.4.0`** has the replaced zip and `appcast.xml`
-     assets (announcing build 17 with a valid signature); the Actions workflow
+  5. With text in the source box, the AI content (the **"Casual"** section and
+     its text) starts at the very top of the AI box, so the AI inline text is
+     at the same height as the inline text of the source and offline boxes.
+  6. Menu bar bottom line and window title read **"MacOSTranslator 1.4.0
+     (build 18)"**.
+  7. On GitHub: release **`v1.4.0`** has the replaced zip and `appcast.xml`
+     assets (announcing build 18 with a valid signature); the Actions workflow
      ran green; `CHANGELOG.md` has the 1.4.0 entries.
 
 ## Previous issue: owner-reported follow-up on update checks — run the automatic update check right after app launch

@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.4.0) and
-        // CURRENT_PROJECT_VERSION (17) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 17.
+        // CURRENT_PROJECT_VERSION (18) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 18.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.4.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "17")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 17)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 17)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "18")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 18)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 18)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3258,11 +3258,16 @@ final class MacOSTranslatorTests: XCTestCase {
         let aiPaneSource = view.components(separatedBy: "struct AIPaneView").last ?? ""
         let emptyTitleRange = aiPaneSource.range(of: "HStack {}")
         let aiPlaceholderRange = aiPaneSource.range(of: "AI translation appears here")
+        let loadingRange = aiPaneSource.range(of: "pane.isLoading")
         XCTAssertNotNil(emptyTitleRange)
         XCTAssertNotNil(aiPlaceholderRange)
         if let emptyTitleRange, let aiPlaceholderRange {
             XCTAssertTrue(emptyTitleRange.lowerBound < aiPlaceholderRange.lowerBound,
                           "the AI box must have an (empty) in-box title row above its placeholder, so the placeholder aligns with the other two boxes")
+        }
+        if let loadingRange, let emptyTitleRange {
+            XCTAssertTrue(loadingRange.lowerBound < emptyTitleRange.lowerBound,
+                          "real AI content (loading/error/sections) must start at the top of the box; the empty title row exists only above the placeholder, so the AI inline text aligns with the other boxes' inline text")
         }
         // The offline box's Copy button keeps a little space to the right inner
         // box frame (8 pt trailing padding), like the AI sections' copy buttons.

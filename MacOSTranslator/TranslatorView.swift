@@ -415,69 +415,73 @@ struct AIPaneView: View {
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                     )
-                VStack(alignment: .leading, spacing: 2) {
-                    // Empty in-box title row — same fixed height (24) as the
-                    // Apple boxes' title rows, so the AI placeholder and content
-                    // start at exactly the same height as the other boxes.
-                    HStack {}
-                        .frame(height: 24)
-                        .padding(.top, 8)
-                    if pane.isLoading {
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if let error = pane.errorMessage {
-                        ScrollView {
-                            Text(error)
-                                .font(.system(size: fontSize))
-                                .foregroundStyle(.red)
-                                .textSelection(.enabled)
-                                .padding(8)
-                        }
+                // Owner feedback: the AI box's inline text (e.g. the section
+                // under "Casual") must align with the other boxes' inline text,
+                // so real content (loading, error, sections) starts at the
+                // very top of the box. Only the empty-source placeholder sits
+                // below an (empty) title row of the same fixed height (24) as
+                // the Apple boxes' title rows, so the placeholder stays at
+                // the same height as the other boxes' placeholders.
+                if pane.isLoading {
+                    ProgressView()
+                        .scaleEffect(0.7)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if isSourceEmpty {
+                } else if let error = pane.errorMessage {
+                    ScrollView {
+                        Text(error)
+                            .font(.system(size: fontSize))
+                            .foregroundStyle(.red)
+                            .textSelection(.enabled)
+                            .padding(8)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if isSourceEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {}
+                            .frame(height: 24)
+                            .padding(.top, 8)
                         Text("AI translation appears here")
                             .font(.system(size: fontSize))
                             .foregroundStyle(.tertiary)
                             .padding(.leading, 8)
                             .padding(.top, 8)
                             .allowsHitTesting(false)
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(pane.sections) { section in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 4) {
-                                            Text(section.label)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                            Spacer()
-                                            Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
-                                                pane.copy(section.copyTarget)
-                                            }
-                                            .buttonStyle(.borderless)
-                                            .controlSize(.small)
-                                            .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
-                                            .help("Copy this part of the AI translation")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(pane.sections) { section in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 4) {
+                                        Text(section.label)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                        Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
+                                            pane.copy(section.copyTarget)
                                         }
-                                        Text(section.text)
-                                            .font(.system(size: fontSize))
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                        .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
+                                        .help("Copy this part of the AI translation")
+                                    }
+                                    Text(section.text)
+                                        .font(.system(size: fontSize))
+                                        .textSelection(.enabled)
+                                    if let usage = section.usage {
+                                        Text(usage)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
                                             .textSelection(.enabled)
-                                        if let usage = section.usage {
-                                            Text(usage)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .textSelection(.enabled)
-                                        }
                                     }
                                 }
                             }
-                            .padding(8)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(8)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

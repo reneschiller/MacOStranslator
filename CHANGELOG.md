@@ -46,6 +46,19 @@ always matches the app version (e.g. `v1.0.0`).
 - The offline box's **Copy button now keeps 8 pt of space to the right inner
   box frame**, like the copy buttons inside the AI pane.
 
+### 1.4.0 (build 18) — 2026-12-20
+
+### Changed
+- **AI pane content alignment (more owner feedback), released as a re-release
+  under the same tag `v1.4.0` with the next unique build number (18) — version
+  stays 1.4.0 per SPEC.md section 13; the release zip and signed `appcast.xml`
+  were replaced and re-signed.**
+- Real AI content (the "Casual"/"Professional" sections, errors, the loading
+  indicator) now starts at the very top of the AI box, so the **AI inline text
+  aligns with the inline text of the source and offline boxes**. The empty
+  placeholder "AI translation appears here" still sits below an empty title
+  row, aligned with the other boxes' placeholders.
+
 ## [1.3.1] — 2026-12-20
 
 ### Fixed
