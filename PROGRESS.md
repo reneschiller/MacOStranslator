@@ -579,7 +579,10 @@ highest-priority open issue chosen by the owner.
 ## Previous issue: #4 — Bug: auto-install update quits the app but the old version relaunches; remove auto-install, keep auto-check with user-confirmed install
 
 - Status: implemented and released as **v1.2.1 (build 6)** — PATCH bump per
-  SPEC.md section 16 (bug issue).
+  SPEC.md section 16 (bug issue). **Accepted by the owner and CLOSED on
+  GitHub** (follow-up fixes shipped as v1.2.2 build 7 — visible install/skip
+  popup + Preferences install button — and v1.3.1 build 14 — update check
+  shortly after every app launch).
 - What changed (plain language): the app still checks for new versions
   automatically, but it no longer installs them silently. When a new version is
   found, the standard Sparkle dialog appears and the update is applied only
