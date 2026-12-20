@@ -64,12 +64,10 @@ Layout modeled on DeepL / Google Translate:
 ┌────────────────────────────────────────────────────────────────┐
 │ [Source language ▾][Auto]       ⇄       [Target language ▾] [AI] │
 │ ┌──────────────────┐  ┌──────────────────┐  ┌───────────────┐ │
-│ │                  │  │                  │  │               │ │
-│ │  source text     │  │ Offline trans-   │  │  AI result    │ │
-│ │  (editable)      │  │ lation appears   │  │               │ │
-│ │                  │  │ here (read-only, │  │               │ │
-│ │                  │  │  selectable)     │  │               │ │
-│ │                  │  │           [Copy] │  │               │ │
+│ │ Source text      │  │ offline transl-  │  │  Casual  [Copy]│ │
+│ │                  │  │ ation       [Copy]│  │  …            │ │
+│ │  (editable)      │  │ (read-only,      │  │  Professional │ │
+│ │                  │  │  selectable)     │  │  …       [Copy]│ │
 │ ├──────────────────┤  ├──────────────────┤  ├───────────────┤ │
 │ │ detected: EN · N │  │ Mac OS Offline   │  │ Mistral · …  │ │
 │ │ chars [Clear]    │  │ Translation      │  │ Sent to …    │ │
@@ -91,6 +89,10 @@ Layout modeled on DeepL / Google Translate:
   enough that the full language name is always visible): opening the AI pane
   (which grows the window from ~700 pt to ~1050 pt) never resizes or moves the
   buttons — only the text boxes adjust to the window width.
+- Each Apple text box carries a small in-box title at its top-left inside the
+  box, in the same formatting and position as the AI pane's section labels
+  ("Casual"/"Professional"): the source box is titled "Source text", the
+  offline box "offline translation".
 - Source pane: editable text editor with the Mac's built-in continuous spell
   checking (red underline for misspelled words, correction suggestions in the
   right-click menu, no automatic replacement unless the Autocorrection
@@ -104,9 +106,10 @@ Layout modeled on DeepL / Google Translate:
   after a shortcut-triggered translation; while empty, the box shows a dark
   grey placeholder "Offline translation appears here" (aligned like the
   source box's placeholder); the Copy button sits inside the box at its
-  bottom-right corner; underneath the box a line shows the description
-  "Mac OS Offline Translation" (the same place where the AI pane shows its
-  info line).
+  top-right corner, in the same header row as the "offline translation"
+  title (like the AI sections' copy buttons); underneath the box a line shows
+  the description "Mac OS Offline Translation" (the same place where the AI
+  pane shows its info line).
 - Window: compact (~700×360 pt), always-on-top option, remembers position.
 - The language dropdowns list only languages supported by Apple's Translation framework, plus "Detect language" for the source side.
 - Optional third (AI) pane (issues #5–#8): when an AI provider is configured (an API key exists in the Keychain) and the pane is switched on, the window shows three equal panes and its default width grows from ~700 pt to ~1050 pt; it stays resizable and its position is still remembered. An "AI" button at the right edge of the target header shows/hides the pane and the choice is persisted (default: on; "Reset to defaults" leaves it unchanged). The third pane shows a loading indicator while waiting, then either two stacked labeled sections "Casual" and "Professional" (sentence mode) or a list of alternative translations with usage notes (1–2 words), each selectable with its own copy button; on error it shows the service's plain-language message; with an empty source box it shows an "AI translation appears here" placeholder. Underneath the box (so the box aligns with the other two panes) a small line shows the provider + selected model on the left and the privacy reminder "Sent to <provider> — not offline." on the right. The Apple panes are unchanged and never blocked by the AI pane. Without a stored API key no AI UI exists anywhere.

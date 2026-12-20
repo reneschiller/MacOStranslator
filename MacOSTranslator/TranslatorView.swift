@@ -5,9 +5,13 @@ import AppKit
 /// column with its own header row, so all headers, text boxes, and footers sit
 /// at the same height. The panes are separated by equal fixed-width gaps (no
 /// divider lines); the swap arrows sit centered above the first gap, between
-/// the source and the offline target pane. The offline target box shows its
-/// description ("Mac OS Offline Translation") and its Copy button in a line
-/// underneath the box, like the AI pane's bottom line. The header controls use
+/// the source and the offline target pane. Each Apple text box carries a small
+/// in-box title at its top-left inside the box, in the same formatting and
+/// position as the AI pane's section labels ("Casual"/"Professional"): the
+/// source box is titled "Source text", the offline box "offline translation"
+/// with its Copy button at the top-right inside the box; the offline box also
+/// keeps its "Mac OS Offline Translation" caption in the line underneath the
+/// box. The header controls use
 /// fixed widths, so opening the AI pane (the window grows from ~700 to ~1050 pt)
 /// never resizes the buttons — only the text boxes adjust. Issue #8
 /// (sub-issue of #5): when an AI provider is configured (API key in the
@@ -97,6 +101,9 @@ struct TranslatorView: View {
                     // M6 acceptance: the source input looks like a proper text
                     // editor — a clearly visible editable area, and the
                     // placeholder is aligned exactly with the text caret.
+                    // Owner feedback: a small in-box title ("Source text") at
+                    // the top-left inside the box, same formatting and position
+                    // as the AI pane's section labels ("Casual"/"Professional").
                     ZStack(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(Color(nsColor: .textBackgroundColor))
@@ -104,23 +111,36 @@ struct TranslatorView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                             )
-                        TextPane(text: $viewModel.sourceText,
-                                 isEditable: true,
-                                 isError: false,
-                                 selectAllSignal: .constant(0),
-                                 fontSize: paneFontSize,
-                                 isSpellCheckingEnabled: preferences.spellCheckingEnabled,
-                                 isAutocorrectionEnabled: preferences.autocorrectionEnabled,
-                                 spellCheckLanguage: SpellCheckLanguage.forSource(viewModel.sourceLanguage))
-                        if viewModel.sourceText.isEmpty {
-                            Text("Type or paste text to translate…")
-                                .font(.system(size: paneFontSize))
-                                .foregroundStyle(.tertiary)
-                                // Exactly the text view's textContainerInset,
-                                // so the placeholder sits on the caret.
-                                .padding(.leading, 8)
-                                .padding(.top, 8)
-                                .allowsHitTesting(false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text("Source text")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                            }
+                            .padding(.leading, 8)
+                            .padding(.top, 8)
+                            ZStack(alignment: .topLeading) {
+                                TextPane(text: $viewModel.sourceText,
+                                         isEditable: true,
+                                         isError: false,
+                                         selectAllSignal: .constant(0),
+                                         fontSize: paneFontSize,
+                                         isSpellCheckingEnabled: preferences.spellCheckingEnabled,
+                                         isAutocorrectionEnabled: preferences.autocorrectionEnabled,
+                                         spellCheckLanguage: SpellCheckLanguage.forSource(viewModel.sourceLanguage))
+                                if viewModel.sourceText.isEmpty {
+                                    Text("Type or paste text to translate…")
+                                        .font(.system(size: paneFontSize))
+                                        .foregroundStyle(.tertiary)
+                                        // Exactly the text view's textContainerInset,
+                                        // so the placeholder sits on the caret.
+                                        .padding(.leading, 8)
+                                        .padding(.top, 8)
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -209,6 +229,11 @@ struct TranslatorView: View {
 
                     // M6: read-only, selectable result; after a shortcut-triggered
                     // translation the result is selected automatically.
+                    // Owner feedback: the offline box looks like an AI section —
+                    // a small in-box title ("offline translation") at the
+                    // top-left inside the box (same formatting/position as
+                    // "Casual") and the Copy button at the top-right inside the
+                    // box, like the AI sections' copy buttons.
                     let isError = viewModel.errorMessage != nil && viewModel.translation.isEmpty
                     let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
                     ZStack(alignment: .topLeading) {
@@ -218,38 +243,45 @@ struct TranslatorView: View {
                                 RoundedRectangle(cornerRadius: 6)
                                     .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                             )
-                        // Issue #2: the translation (output) box stays without
-                        // spell checking.
-                        TextPane(text: .constant(output),
-                                 isEditable: false,
-                                 isError: isError,
-                                 selectAllSignal: $viewModel.selectResultSignal,
-                                 fontSize: paneFontSize,
-                                 isSpellCheckingEnabled: false,
-                                 isAutocorrectionEnabled: false,
-                                 spellCheckLanguage: nil)
-                        // Owner request: the empty offline box shows a dark grey
-                        // description, aligned like the source box's placeholder.
-                        if output.isEmpty {
-                            Text("Offline translation appears here")
-                                .font(.system(size: paneFontSize))
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, 8)
-                                .padding(.top, 8)
-                                .allowsHitTesting(false)
-                        }
-                        // Owner request: the Copy button sits INSIDE the offline
-                        // box, at its bottom-right corner.
-                        ZStack(alignment: .bottomTrailing) {
-                            Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
-                                viewModel.copyTranslation()
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text("offline translation")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
+                                    viewModel.copyTranslation()
+                                }
+                                .buttonStyle(.borderless)
+                                .controlSize(.small)
+                                .disabled(viewModel.translation.isEmpty)
+                                .help("Copy the translation to the clipboard")
                             }
-                            .buttonStyle(.borderless)
-                            .controlSize(.small)
-                            .disabled(viewModel.translation.isEmpty)
-                            .help("Copy the translation to the clipboard")
-                            .padding(.trailing, 6)
-                            .padding(.bottom, 6)
+                            .padding(.leading, 8)
+                            .padding(.top, 8)
+                            ZStack(alignment: .topLeading) {
+                                // Issue #2: the translation (output) box stays without
+                                // spell checking.
+                                TextPane(text: .constant(output),
+                                         isEditable: false,
+                                         isError: isError,
+                                         selectAllSignal: $viewModel.selectResultSignal,
+                                         fontSize: paneFontSize,
+                                         isSpellCheckingEnabled: false,
+                                         isAutocorrectionEnabled: false,
+                                         spellCheckLanguage: nil)
+                                // Owner request: the empty offline box shows a dark grey
+                                // description, aligned like the source box's placeholder.
+                                if output.isEmpty {
+                                    Text("Offline translation appears here")
+                                        .font(.system(size: paneFontSize))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.leading, 8)
+                                        .padding(.top, 8)
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

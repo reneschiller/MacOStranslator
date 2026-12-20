@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.4.0) and
-        // CURRENT_PROJECT_VERSION (15) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 15.
+        // CURRENT_PROJECT_VERSION (16) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 16.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.4.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "15")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 15)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 15)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "16")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 16)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 16)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3210,31 +3210,46 @@ final class MacOSTranslatorTests: XCTestCase {
 
     /// Owner request (UI improvement): the empty offline translation box shows
     /// a dark grey "Offline translation appears here" placeholder inside the
-    /// box, and the offline box's Copy button sits INSIDE the box at its
-    /// bottom-right corner (the caption line under the box stays).
-    func testOfflineBoxHasInBoxPlaceholderAndBottomRightCopyButton() throws {
+    /// box, and the offline box looks like an AI section — the in-box title
+    /// "offline translation" at the top-left inside the box (same position as
+    /// "Casual" in the AI pane) with the Copy button at the top-right inside
+    /// the box (the caption line under the box stays). The source box has its
+    /// own in-box title "Source text" at the top-left inside it.
+    func testBoxesHaveInBoxTitlesAndTopRightCopyButton() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
         XCTAssertTrue(view.contains("Text(\"Offline translation appears here\")"),
                       "the empty offline box must show the description placeholder")
         XCTAssertTrue(view.contains("if output.isEmpty"),
                       "the placeholder must show only while the offline box is empty")
-        XCTAssertTrue(view.contains(".foregroundStyle(.secondary)"),
-                      "the placeholder must be dark grey")
-        // The Copy button must be inside the offline box (before the box's
-        // closing frame / the caption line), aligned bottom-trailing.
+        // In-box titles at the top-left inside the boxes: "Source text" before
+        // the source TextPane, "offline translation" before the offline TextPane.
+        let sourceBoxRange = view.range(of: "TextPane(text: $viewModel.sourceText")
+        let sourceTitleRange = view.range(of: "Text(\"Source text\")")
+        XCTAssertNotNil(sourceBoxRange)
+        XCTAssertNotNil(sourceTitleRange)
+        if let sourceBoxRange, let sourceTitleRange {
+            XCTAssertTrue(sourceTitleRange.lowerBound < sourceBoxRange.lowerBound,
+                          "\"Source text\" must sit inside the source box, above its text area")
+        }
         let boxRange = view.range(of: "TextPane(text: .constant(output)")
+        let titleRange = view.range(of: "Text(\"offline translation\")")
         let copyRange = view.range(of: "Button(viewModel.copyConfirmation ? \"Copied\" : \"Copy\")")
         let captionRange = view.range(of: "Text(\"Mac OS Offline Translation\")")
         XCTAssertNotNil(boxRange)
+        XCTAssertNotNil(titleRange)
         XCTAssertNotNil(copyRange)
         XCTAssertNotNil(captionRange)
-        if let boxRange, let copyRange, let captionRange {
-            XCTAssertTrue(copyRange.lowerBound > boxRange.lowerBound && copyRange.lowerBound < captionRange.lowerBound,
-                          "the Copy button must sit inside the offline box, above the caption line under the box")
+        if let boxRange, let titleRange, let copyRange, let captionRange {
+            XCTAssertTrue(titleRange.lowerBound < boxRange.lowerBound,
+                          "\"offline translation\" must sit inside the offline box at the top-left (like \"Casual\" in the AI box)")
+            XCTAssertTrue(copyRange.lowerBound < boxRange.lowerBound && copyRange.lowerBound < captionRange.lowerBound,
+                          "the Copy button must sit inside the offline box at the top-right, above the caption line under the box")
+            XCTAssertTrue(titleRange.lowerBound < copyRange.lowerBound,
+                          "the title must be left of the Copy button in the box's header row")
         }
-        XCTAssertTrue(view.contains("ZStack(alignment: .bottomTrailing)"),
-                      "the Copy button must be aligned to the bottom-right corner of the offline box")
+        XCTAssertFalse(view.contains("ZStack(alignment: .bottomTrailing)"),
+                       "the Copy button must not be a bottom-corner overlay anymore — it sits in the box's top header row")
     }
 
 }

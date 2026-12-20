@@ -16,6 +16,22 @@ always matches the app version (e.g. `v1.0.0`).
   Released as a MINOR bump (1.4.0, build 15) with a refreshed signed
   `appcast.xml` and release zip.
 
+### 1.4.0 (build 16) — 2026-12-20
+
+### Changed
+- **In-box titles and Copy placement (further owner feedback), released as a
+  re-release under the same tag `v1.4.0` with the next unique build number
+  (16) — version stays 1.4.0 per SPEC.md section 13; the release zip and
+  signed `appcast.xml` were replaced and re-signed.**
+- The offline translation box now looks like an AI section: a small title
+  **"offline translation"** at the top-left inside the box (same formatting
+  and position as "Casual" in the AI pane) and the **Copy button at the
+  top-right inside the box**, like the AI sections' copy buttons.
+- The source box got the same treatment: a small title **"Source text"** at
+  the top-left inside the box.
+- The "Mac OS Offline Translation" caption stays in the line under the
+  offline box.
+
 ## [1.3.1] — 2026-12-20
 
 ### Fixed
