@@ -1791,13 +1791,13 @@ final class MacOSTranslatorTests: XCTestCase {
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
         // The test target is built with the same MARKETING_VERSION (1.4.0) and
-        // CURRENT_PROJECT_VERSION (16) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 16.
+        // CURRENT_PROJECT_VERSION (17) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 17.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
         XCTAssertEqual(AppVersion.versionString(in: bundle), "1.4.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "16")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 16)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 16)")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "17")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 17)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 17)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3250,6 +3250,26 @@ final class MacOSTranslatorTests: XCTestCase {
         }
         XCTAssertFalse(view.contains("ZStack(alignment: .bottomTrailing)"),
                        "the Copy button must not be a bottom-corner overlay anymore — it sits in the box's top header row")
+        // All in-box title rows share one fixed height, and the AI box has an
+        // (empty) title row above its placeholder, so "AI translation appears
+        // here" starts at the same height as the other boxes' placeholder.
+        XCTAssertTrue(view.contains("inBoxTitleHeight: CGFloat = 24"),
+                      "all in-box title rows must share one fixed height so the placeholders align")
+        let aiPaneSource = view.components(separatedBy: "struct AIPaneView").last ?? ""
+        let emptyTitleRange = aiPaneSource.range(of: "HStack {}")
+        let aiPlaceholderRange = aiPaneSource.range(of: "AI translation appears here")
+        XCTAssertNotNil(emptyTitleRange)
+        XCTAssertNotNil(aiPlaceholderRange)
+        if let emptyTitleRange, let aiPlaceholderRange {
+            XCTAssertTrue(emptyTitleRange.lowerBound < aiPlaceholderRange.lowerBound,
+                          "the AI box must have an (empty) in-box title row above its placeholder, so the placeholder aligns with the other two boxes")
+        }
+        // The offline box's Copy button keeps a little space to the right inner
+        // box frame (8 pt trailing padding), like the AI sections' copy buttons.
+        let offlineTitleRow = view.components(separatedBy: "Text(\"offline translation\")").last?
+            .components(separatedBy: "TextPane(text: .constant(output)").first ?? ""
+        XCTAssertTrue(offlineTitleRow.contains(".padding(.trailing, 8)"),
+                      "the offline box's title row must keep 8 pt space to the right inner box frame")
     }
 
 }

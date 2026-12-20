@@ -53,6 +53,11 @@ struct TranslatorView: View {
     /// window.
     private static let pickerWidth: CGFloat = 250
 
+    /// Fixed height of the in-box title row at the top of every text box, so
+    /// the placeholder and content of all boxes (including the AI pane) start
+    /// at exactly the same height.
+    private static let inBoxTitleHeight: CGFloat = 24
+
     var body: some View {
         VStack(spacing: 8) {
             // M6: missing-permission error state — manual translation still works.
@@ -118,6 +123,7 @@ struct TranslatorView: View {
                                     .foregroundStyle(.secondary)
                                 Spacer()
                             }
+                            .frame(height: Self.inBoxTitleHeight)
                             .padding(.leading, 8)
                             .padding(.top, 8)
                             ZStack(alignment: .topLeading) {
@@ -257,7 +263,12 @@ struct TranslatorView: View {
                                 .disabled(viewModel.translation.isEmpty)
                                 .help("Copy the translation to the clipboard")
                             }
+                            .frame(height: Self.inBoxTitleHeight)
                             .padding(.leading, 8)
+                            // Keep a little space between the Copy button and the
+                            // right inner box frame, like the AI sections' copy
+                            // buttons (8 pt padding there).
+                            .padding(.trailing, 8)
                             .padding(.top, 8)
                             ZStack(alignment: .topLeading) {
                                 // Issue #2: the translation (output) box stays without
@@ -404,58 +415,69 @@ struct AIPaneView: View {
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                     )
-                if pane.isLoading {
-                    ProgressView()
-                        .scaleEffect(0.7)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let error = pane.errorMessage {
-                    ScrollView {
-                        Text(error)
-                            .font(.system(size: fontSize))
-                            .foregroundStyle(.red)
-                            .textSelection(.enabled)
-                            .padding(8)
-                    }
-                } else if isSourceEmpty {
-                    Text("AI translation appears here")
-                        .font(.system(size: fontSize))
-                        .foregroundStyle(.tertiary)
-                        .padding(.leading, 8)
+                VStack(alignment: .leading, spacing: 2) {
+                    // Empty in-box title row — same fixed height (24) as the
+                    // Apple boxes' title rows, so the AI placeholder and content
+                    // start at exactly the same height as the other boxes.
+                    HStack {}
+                        .frame(height: 24)
                         .padding(.top, 8)
-                        .allowsHitTesting(false)
-                } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(pane.sections) { section in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 4) {
-                                        Text(section.label)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                        Spacer()
-                                        Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
-                                            pane.copy(section.copyTarget)
+                    if pane.isLoading {
+                        ProgressView()
+                            .scaleEffect(0.7)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if let error = pane.errorMessage {
+                        ScrollView {
+                            Text(error)
+                                .font(.system(size: fontSize))
+                                .foregroundStyle(.red)
+                                .textSelection(.enabled)
+                                .padding(8)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else if isSourceEmpty {
+                        Text("AI translation appears here")
+                            .font(.system(size: fontSize))
+                            .foregroundStyle(.tertiary)
+                            .padding(.leading, 8)
+                            .padding(.top, 8)
+                            .allowsHitTesting(false)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(pane.sections) { section in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 4) {
+                                            Text(section.label)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                            Spacer()
+                                            Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
+                                                pane.copy(section.copyTarget)
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .controlSize(.small)
+                                            .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
+                                            .help("Copy this part of the AI translation")
                                         }
-                                        .buttonStyle(.borderless)
-                                        .controlSize(.small)
-                                        .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
-                                        .help("Copy this part of the AI translation")
-                                    }
-                                    Text(section.text)
-                                        .font(.system(size: fontSize))
-                                        .textSelection(.enabled)
-                                    if let usage = section.usage {
-                                        Text(usage)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                        Text(section.text)
+                                            .font(.system(size: fontSize))
                                             .textSelection(.enabled)
+                                        if let usage = section.usage {
+                                            Text(usage)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .textSelection(.enabled)
+                                        }
                                     }
                                 }
                             }
+                            .padding(8)
                         }
-                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

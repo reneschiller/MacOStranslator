@@ -89,10 +89,14 @@ Layout modeled on DeepL / Google Translate:
   enough that the full language name is always visible): opening the AI pane
   (which grows the window from ~700 pt to ~1050 pt) never resizes or moves the
   buttons — only the text boxes adjust to the window width.
-- Each Apple text box carries a small in-box title at its top-left inside the
-  box, in the same formatting and position as the AI pane's section labels
-  ("Casual"/"Professional"): the source box is titled "Source text", the
-  offline box "offline translation".
+- Each text box (including the AI pane) has an in-box title row of one fixed
+  height at its top inside the box, so every box's content and placeholder
+  starts at exactly the same height. The Apple boxes fill the row with a small
+  title at the left, in the same formatting and position as the AI pane's
+  section labels ("Casual"/"Professional"): the source box is titled
+  "Source text", the offline box "offline translation" (with its Copy button
+  at the right of the same row, keeping 8 pt of space to the right inner box
+  frame, like the AI sections' copy buttons); the AI pane's row stays empty.
 - Source pane: editable text editor with the Mac's built-in continuous spell
   checking (red underline for misspelled words, correction suggestions in the
   right-click menu, no automatic replacement unless the Autocorrection

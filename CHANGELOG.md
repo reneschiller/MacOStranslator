@@ -32,6 +32,20 @@ always matches the app version (e.g. `v1.0.0`).
 - The "Mac OS Offline Translation" caption stays in the line under the
   offline box.
 
+### 1.4.0 (build 17) — 2026-12-20
+
+### Changed
+- **Placeholder alignment + Copy spacing (more owner feedback), released as a
+  re-release under the same tag `v1.4.0` with the next unique build number
+  (17) — version stays 1.4.0 per SPEC.md section 13; the release zip and
+  signed `appcast.xml` were replaced and re-signed.**
+- All in-box title rows now share one fixed height, and the AI pane got an
+  (empty) title row of the same height, so **"AI translation appears here"
+  starts at exactly the same height** as the placeholders of the source and
+  offline boxes.
+- The offline box's **Copy button now keeps 8 pt of space to the right inner
+  box frame**, like the copy buttons inside the AI pane.
+
 ## [1.3.1] — 2026-12-20
 
 ### Fixed
