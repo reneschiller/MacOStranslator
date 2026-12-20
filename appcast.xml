@@ -3,12 +3,12 @@
     <channel>
         <title>MacOSTranslator</title>
         <item>
-            <title>1.3.1</title>
-            <pubDate>Sun, 20 Dec 2026 12:10:09 +0000</pubDate>
-            <sparkle:version>14</sparkle:version>
-            <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+            <title>1.4.0</title>
+            <pubDate>Sun, 20 Dec 2026 12:59:08 +0000</pubDate>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/reneschiller/MacOStranslator/releases/download/v1.3.1/MacOSTranslator-v1.3.1.zip" length="3100013" type="application/octet-stream" sparkle:edSignature="z2q7U22wuyJE1SMkOiZ7jEEAdyWeH93ujydDHuiKvzj8Up7lVF2YwDszkYZKzQXzZCw3DnKIBNhHFuhakhRnBw=="/>
+            <enclosure url="https://github.com/reneschiller/MacOStranslator/releases/download/v1.4.0/MacOSTranslator-v1.4.0.zip" length="3106354" type="application/octet-stream" sparkle:edSignature="1ETEXtQ7W+cv/EnptHviIVieitGJ7MUgiYlR9YHnLo/ID9/AdZUCNg4cSM48sSA5siigg42deaxI1ZecStQbCw=="/>
         </item>
     </channel>
 </rss>

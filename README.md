@@ -89,9 +89,10 @@ available — you install it with one click:
   **Autocorrection** (off by default, like in Notes when you turn it on); the
   spell-check language follows the selected source language and is detected
   automatically in "Detect language" mode. Both toggles apply immediately.
-- Extras: Copy button, translation history (last 20, stored only on your
-  Mac), always-on-top window option, adjustable text size, and a window
-  that remembers its position.
+- Extras: Copy button inside the offline translation box (bottom-right; the
+  empty box shows "Offline translation appears here"), translation history
+  (last 20, stored only on your Mac), always-on-top window option, adjustable
+  text size, and a window that remembers its position.
 - **Optional AI translation (from 1.3.0):** if you configure your own AI
   provider in Preferences → **AI translation** (provider preset, your own
   API key stored only in the Mac's Keychain, and a model), the translator

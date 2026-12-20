@@ -5,6 +5,17 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.4.0] — 2026-12-20
+
+### Changed
+- **Offline translation box polish (owner request):** while the offline box is
+  empty it now shows a dark grey placeholder "Offline translation appears
+  here" inside the box (aligned like the source box's placeholder), and the
+  **Copy button moved inside the offline box to its bottom-right corner**; the
+  "Mac OS Offline Translation" caption stays in the line under the box.
+  Released as a MINOR bump (1.4.0, build 15) with a refreshed signed
+  `appcast.xml` and release zip.
+
 ## [1.3.1] — 2026-12-20
 
 ### Fixed

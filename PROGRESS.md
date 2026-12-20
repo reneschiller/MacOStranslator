@@ -22,7 +22,51 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: owner-reported follow-up on update checks — run the automatic update check right after app launch
+## Current issue: owner-requested UI polish — placeholder in the empty offline box + Copy button inside the box (bottom-right)
+
+- Status: implemented and released as **v1.4.0 (build 15)** — MINOR bump per
+  SPEC.md section 16 (improvement).
+- What changed (plain language): while the offline translation box is empty it
+  now shows a dark grey **"Offline translation appears here"** placeholder
+  inside the box (aligned exactly like the source box's placeholder), and the
+  **Copy button moved inside the offline box to its bottom-right corner**. The
+  "Mac OS Offline Translation" caption stays in the line under the box. Copy
+  behavior is unchanged (one click copies the translation, briefly shows
+  "Copied", disabled while the result is empty).
+- Code: `TranslatorView.swift` — placeholder `Text` in the offline box's
+  `ZStack` shown when the output is empty (`.secondary` = dark grey, same
+  8 pt insets as the source placeholder, non-hittable), and the Copy button
+  moved from the footer line into a `.bottomTrailing` overlay inside the box.
+- Tests: new guard `testOfflineBoxHasInBoxPlaceholderAndBottomRightCopyButton`
+  (placeholder text/condition/color, Copy button inside the box above the
+  caption line, bottom-trailing alignment); bundle-version test expects
+  1.4.0 / build 15.
+- Verification: `xcodebuild build` (Release) passes; full suite **201 tests**,
+  only the known pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey`
+  failure (fails identically on clean HEAD; CI green). `appcast.xml`
+  re-signed for 1.4.0 (build 15), signature verified with `sign_update
+  --verify`.
+- Release: GitHub Release **v1.4.0** with assets `MacOSTranslator-v1.4.0.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`;
+  `CHANGELOG.md` 1.4.0 entry added; SPEC.md section 4 updated (diagram +
+  offline pane description); README.md extras line updated.
+- Owner should check next (using the `v1.4.0` release asset
+  `MacOSTranslator-v1.4.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Open the translator with an empty source box → the offline box on the
+     right shows the dark grey **"Offline translation appears here"** text at
+     the top-left, aligned with where text would start.
+  3. The **Copy** button now sits **inside** the offline box at its
+     bottom-right corner (greyed out while empty); after translating, one
+     click copies and briefly shows "Copied". The line under the box still
+     reads "Mac OS Offline Translation".
+  4. Menu bar bottom line and window title read **"MacOSTranslator 1.4.0
+     (build 15)"**.
+  5. On GitHub: release **`v1.4.0`** exists with the zip and `appcast.xml`
+     assets; the Actions workflow ran green; `CHANGELOG.md` has the 1.4.0
+     entry.
+
+## Previous issue: owner-reported follow-up on update checks — run the automatic update check right after app launch
 
 - Status: implemented and released as **v1.3.1 (build 14)** — PATCH bump per
   SPEC.md section 16 (bug fix).

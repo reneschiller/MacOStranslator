@@ -228,24 +228,38 @@ struct TranslatorView: View {
                                  isSpellCheckingEnabled: false,
                                  isAutocorrectionEnabled: false,
                                  spellCheckLanguage: nil)
+                        // Owner request: the empty offline box shows a dark grey
+                        // description, aligned like the source box's placeholder.
+                        if output.isEmpty {
+                            Text("Offline translation appears here")
+                                .font(.system(size: paneFontSize))
+                                .foregroundStyle(.secondary)
+                                .padding(.leading, 8)
+                                .padding(.top, 8)
+                                .allowsHitTesting(false)
+                        }
+                        // Owner request: the Copy button sits INSIDE the offline
+                        // box, at its bottom-right corner.
+                        ZStack(alignment: .bottomTrailing) {
+                            Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
+                                viewModel.copyTranslation()
+                            }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                            .disabled(viewModel.translation.isEmpty)
+                            .help("Copy the translation to the clipboard")
+                            .padding(.trailing, 6)
+                            .padding(.bottom, 6)
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // Owner feedback: the offline box's description and its Copy
-                    // button live in a line underneath the box — the same place
-                    // where the AI pane shows provider + model and the privacy
-                    // line.
+                    // Owner feedback: the offline box's description lives in a
+                    // line underneath the box — the same place where the AI pane
+                    // shows provider + model and the privacy line.
                     HStack(spacing: 4) {
                         Text("Mac OS Offline Translation")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
-                            viewModel.copyTranslation()
-                        }
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
-                        .disabled(viewModel.translation.isEmpty)
-                        .help("Copy the translation to the clipboard")
                     }
                     .frame(height: Self.footerHeight)
                 }
