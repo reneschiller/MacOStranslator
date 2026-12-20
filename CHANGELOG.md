@@ -5,6 +5,18 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.5.0] — 2026-12-20
+
+### Changed
+- **AI word-alternatives list shows the usage note inline (issue #9, enhancement,
+  MINOR bump):** in the AI pane's word mode (source text of 1–2 words), each
+  alternative is now rendered as one compact line — "1. Done — general" —
+  with the number, the translation, and the usage note on the same line,
+  instead of the usage note wasting a separate line below the entry. The
+  per-entry Copy button is kept on the same row. Sentence mode (the stacked
+  "Casual"/"Professional" sections) is unchanged. Released as 1.5.0 (build
+  19) with a refreshed signed `appcast.xml` and release zip.
+
 ## [1.4.0] — 2026-12-20
 
 ### Changed

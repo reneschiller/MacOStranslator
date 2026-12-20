@@ -398,13 +398,25 @@ struct TranslatorWindowContent: View {
 /// underneath the box (next to the privacy line), not above it, so the AI
 /// text box aligns with the other two boxes. While waiting: a loading
 /// indicator; in sentence mode two stacked labeled sections ("Casual",
-/// "Professional"), in word mode a list of alternatives with usage notes;
-/// each selectable with its own copy button; on error the plain-language
+/// "Professional"), in word mode a list of alternatives with the usage note
+/// inline on the same line (issue #9); each selectable with its own copy
+/// button; on error the plain-language
 /// message; on empty source a placeholder.
 struct AIPaneView: View {
     @ObservedObject var pane: AIPaneViewModel
     let fontSize: Double
     let isSourceEmpty: Bool
+
+    /// The per-section Copy button ("Copied" briefly after copying).
+    private func copyButton(for section: AIPaneDisplaySection) -> some View {
+        Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
+            pane.copy(section.copyTarget)
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
+        .help("Copy this part of the AI translation")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -452,27 +464,28 @@ struct AIPaneView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(pane.sections) { section in
-                                VStack(alignment: .leading, spacing: 2) {
+                                if section.isWordAlternative {
+                                    // Issue #9: a word-mode alternative is one
+                                    // compact line — "N. Translation — usage note"
+                                    // — with the Copy button on the same row.
                                     HStack(spacing: 4) {
-                                        Text(section.label)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                        Text(section.inlineLine)
+                                            .font(.system(size: fontSize))
+                                            .textSelection(.enabled)
                                         Spacer()
-                                        Button(pane.copiedTarget == section.copyTarget ? "Copied" : "Copy") {
-                                            pane.copy(section.copyTarget)
-                                        }
-                                        .buttonStyle(.borderless)
-                                        .controlSize(.small)
-                                        .disabled(pane.text(for: section.copyTarget)?.isEmpty ?? true)
-                                        .help("Copy this part of the AI translation")
+                                        copyButton(for: section)
                                     }
-                                    Text(section.text)
-                                        .font(.system(size: fontSize))
-                                        .textSelection(.enabled)
-                                    if let usage = section.usage {
-                                        Text(usage)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 4) {
+                                            Text(section.label)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                            Spacer()
+                                            copyButton(for: section)
+                                        }
+                                        Text(section.text)
+                                            .font(.system(size: fontSize))
                                             .textSelection(.enabled)
                                     }
                                 }

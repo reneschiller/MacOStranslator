@@ -22,7 +22,65 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #5 + owner UI polish — **ACCEPTED and CLOSED (2026-12-20)**
+## Current issue: #9 — AI word-alternatives list shows the usage note inline (v1.5.0, build 19)
+
+- Status: implemented and released as **v1.5.0 (build 19)** — MINOR bump per
+  SPEC.md section 16 (enhancement issue).
+- What changed (plain language): in the AI pane's word mode (when the source
+  text is 1–2 words), each alternative used to show the number and the
+  translation on one line and the usage note ("general", "formal", …) on a
+  separate line below, which wasted vertical space and looked cluttered. Now
+  each alternative is one compact line — **"1. Done — general"** — with the
+  number, the translation, and the usage note together, and the Copy button
+  on the same row. Sentence mode (the stacked "Casual"/"Professional" sections)
+  is unchanged, and the per-entry Copy buttons still copy just the
+  translation.
+- Code: `AIPaneViewModel.swift` — `AIPaneDisplaySection` gained
+  `isWordAlternative` and `inlineLine` (builds "N. Translation — usage note",
+  with no trailing dash when there is no note). `TranslatorView.swift` — the
+  AI pane renders a word-mode section as a single `Text(section.inlineLine)`
+  row with the shared `copyButton(for:)` helper on the same line; sentence
+  mode keeps its stacked label/text layout. `project.pbxproj`:
+  MARKETING_VERSION 1.4.0 → 1.5.0, CURRENT_PROJECT_VERSION 18 → 19 (all four
+  configurations).
+- Tests: `testAIPaneWordModeAlternativeRows` now also asserts the inline lines
+  ("1. house — standard", "2. home — more personal, informal"); new
+  `testAIPaneInlineLineFormatting` (inline line with/without a usage note,
+  sentence sections are not word alternatives) and new source-level guard
+  `testAIPaneWordAlternativesRenderInline` (the view renders
+  `Text(section.inlineLine)` inside an `if section.isWordAlternative` branch,
+  and the view model builds the " — usage" suffix); bundle-version test
+  expects 1.5.0 / build 19.
+- Verification: `xcodebuild build` and `build-for-testing` (Release) pass —
+  BUILD SUCCEEDED; built app's Info.plist carries 1.5.0 / 19. Full suite via
+  `xcrun xctest` on the Release test bundle: **203 tests, only the known
+  pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey` failure**
+  (reads the real login Keychain; green on the clean CI runner — the Actions
+  workflow is authoritative). `appcast.xml` refreshed for 1.5.0 (build 19),
+  EdDSA signature produced with `sign_update --ed-key-file` and verified with
+  `sign_update --verify` (a bogus signature fails verification, the real one
+  passes).
+- Release: GitHub Release **v1.5.0** with assets `MacOSTranslator-v1.5.0.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`, with
+  plain-language notes; `CHANGELOG.md` 1.5.0 entry added; SPEC.md section 4
+  documents the inline usage note. Actions workflow green on the push.
+- Owner should check next (using the `v1.5.0` release asset
+  `MacOSTranslator-v1.5.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Configure an AI key (Preferences → AI translation), open the AI pane,
+     and type a 1–2 word source text → each alternative shows as one line,
+     e.g. **"1. Done — general"** (number, translation, usage note together),
+     with the Copy button on the same row.
+  3. Type a sentence instead → the stacked **Casual** / **Professional**
+     sections look exactly as before.
+  4. Each alternative's **Copy** button still copies just the translation.
+  5. Menu bar bottom line and window title read **"MacOSTranslator 1.5.0
+     (build 19)"**.
+  6. On GitHub: release **`v1.5.0`** exists with the zip and `appcast.xml`
+     assets (announcing build 19 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.5.0 entry.
+
+## Previous issue: #5 + owner UI polish — **ACCEPTED and CLOSED (2026-12-20)**
 
 Issue #5 (optional AI translation, with sub-issues #6–#8) and the follow-up UI
 polish are **accepted by the owner and closed on GitHub** (state: completed,

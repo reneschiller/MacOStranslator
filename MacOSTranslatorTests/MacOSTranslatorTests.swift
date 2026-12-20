@@ -1790,14 +1790,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.4.0) and
-        // CURRENT_PROJECT_VERSION (18) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.4.0 and CFBundleVersion = 18.
+        // The test target is built with the same MARKETING_VERSION (1.5.0) and
+        // CURRENT_PROJECT_VERSION (19) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.5.0 and CFBundleVersion = 19.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.4.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "18")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.4.0 (build 18)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.4.0 (build 18)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.5.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "19")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.5.0 (build 19)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.5.0 (build 19)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3035,8 +3035,8 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertTrue(sections.allSatisfy { $0.usage == nil })
     }
 
-    /// Issue #8: word mode (1-2 words) maps to a list of alternatives, each
-    /// row showing the translation plus its usage note.
+    /// Issue #8/#9: word mode (1-2 words) maps to a list of alternatives; each
+    /// row renders as one inline line "N. Translation — usage note".
     @MainActor
     func testAIPaneWordModeAlternativeRows() async throws {
         let keychain = MockAIKeychain()
@@ -3053,6 +3053,40 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(sections.map(\.text), ["house", "home"])
         XCTAssertEqual(sections.map(\.usage), ["standard", "more personal, informal"])
         XCTAssertEqual(sections.map(\.copyTarget), [.alternative(0), .alternative(1)])
+        // Issue #9: the usage note is part of the same inline line.
+        XCTAssertTrue(sections.allSatisfy(\.isWordAlternative))
+        XCTAssertEqual(sections.map(\.inlineLine), ["1. house — standard", "2. home — more personal, informal"])
+    }
+
+    /// Issue #9: the inline line of a word alternative without a usage note is
+    /// just "N. Translation" (no trailing dash), and sentence-mode sections are
+    /// not word alternatives.
+    func testAIPaneInlineLineFormatting() {
+        let word = AIPaneDisplaySection(id: "alternative-0", label: "1.", text: "Done",
+                                       usage: "general", copyTarget: .alternative(0))
+        XCTAssertEqual(word.inlineLine, "1. Done — general")
+        XCTAssertTrue(word.isWordAlternative)
+        let wordNoNote = AIPaneDisplaySection(id: "alternative-1", label: "2.", text: "Finished",
+                                              usage: nil, copyTarget: .alternative(1))
+        XCTAssertEqual(wordNoNote.inlineLine, "2. Finished", "no usage note means no dash")
+        let sentence = AIPaneDisplaySection(id: "casual", label: "Casual", text: "Hi",
+                                            usage: nil, copyTarget: .casual)
+        XCTAssertFalse(sentence.isWordAlternative)
+        XCTAssertEqual(sentence.inlineLine, "Casual Hi")
+    }
+
+    /// Issue #9 source-level guard: the AI pane renders a word-mode alternative
+    /// as one inline line (number + translation + usage note) with the Copy
+    /// button on the same row, while sentence-mode sections keep their stacked
+    /// label/text layout.
+    func testAIPaneWordAlternativesRenderInline() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("if section.isWordAlternative"), "word-mode alternatives must be rendered inline")
+        XCTAssertTrue(view.contains("Text(section.inlineLine)"), "the inline line (N. Translation — usage note) must be shown")
+        let paneModel = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AIPaneViewModel.swift"), encoding: .utf8)
+        XCTAssertTrue(paneModel.contains("var inlineLine: String"), "the inline line must be built in the pane view model")
+        XCTAssertTrue(paneModel.contains("\" — \\(usage)\""), "the usage note must follow the translation after an em dash on the same line")
     }
 
     /// Issue #8: each section's Copy button puts exactly that part on the

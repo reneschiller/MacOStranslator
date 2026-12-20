@@ -44,6 +44,22 @@ struct AIPaneDisplaySection: Equatable, Identifiable, Sendable {
     /// The usage note of a word-mode alternative (register, context, nuance).
     let usage: String?
     let copyTarget: AIPaneCopyTarget
+
+    /// Issue #9: true for a word-mode alternative row (not a Casual/Professional section).
+    var isWordAlternative: Bool {
+        if case .alternative = copyTarget { return true }
+        return false
+    }
+
+    /// Issue #9: a word-mode alternative renders as one compact inline line,
+    /// e.g. "1. Done — general" (number, translation, usage note on the same line).
+    var inlineLine: String {
+        var line = "\(label) \(text)"
+        if let usage, !usage.isEmpty {
+            line += " — \(usage)"
+        }
+        return line
+    }
 }
 
 // MARK: - Settings-backed service
