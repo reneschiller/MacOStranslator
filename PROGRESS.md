@@ -22,10 +22,11 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Previous issue: #10 — same source and target language allowed (offline pane shows "nothing to translate", AI pane optimizes) — **implemented, released as v1.6.0 (build 20)**
+## Previous issue: #10 — same source and target language allowed (offline pane shows "nothing to translate", AI pane optimizes) — **ACCEPTED and CLOSED (2026-12-21)**
 
 - Status: implemented and released as **v1.6.0 (build 20)** — MINOR bump per
-  SPEC.md section 16 (feature issue). Pending owner acceptance on GitHub.
+  SPEC.md section 16 (feature issue). **Accepted by the owner and closed
+  on GitHub** (state: closed, with an acceptance comment).
 - What changed (plain language): the source and target language may now be
   set to the **same** language in the window dropdowns and in Preferences
   (the fixed source may equal the preferred target). When they match (fixed
