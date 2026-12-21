@@ -5,6 +5,25 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.6.0] — 2026-12-21
+
+### Changed
+- **Same source and target language allowed (issue #10, feature, MINOR bump):**
+  the source and target language may now be set to the same language in the
+  window dropdowns and in Preferences. When they match (fixed or
+  auto-detected), the offline (Apple) pane no longer silently switches the
+  target and no longer calls the translation engine — it shows a calm grey
+  info text, "Source and target language are the same — nothing to
+  translate offline." (no error styling, no history entry; emptying the
+  source still clears the pane immediately). With an AI key configured, the
+  AI pane treats same-language input as an optimization request: sentences
+  get polished "Casual"/"Professional" versions, 1–2 words get wording
+  options with usage notes (synonyms in the same language), and the pane header
+  shows the mode, e.g. "EN → EN · optimize". The "Fallback target language"
+  preference was removed (a stored value from older versions is ignored).
+  Swapping two identical languages is a no-op. Released as 1.6.0 (build 20)
+  with a refreshed signed `appcast.xml` and release zip.
+
 ## [1.5.0] — 2026-12-20
 
 ### Changed

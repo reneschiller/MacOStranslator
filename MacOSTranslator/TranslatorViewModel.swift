@@ -22,6 +22,10 @@ final class TranslatorViewModel: ObservableObject {
     /// M6: the mapped user-facing error state (unsupported language, missing
     /// model, …); `errorMessage` carries its plain-language text.
     @Published var errorState: UserFacingError? = nil
+    /// Issue #10: true when source and target language are the same (fixed or
+    /// auto-detected) — the offline pane then shows a calm info state instead
+    /// of calling the translation engine.
+    @Published var sameLanguageInfo: Bool = false
     /// M6: incremented after a shortcut-triggered translation so the window can
     /// select the result text (preselected for copying / pasting).
     @Published var selectResultSignal: Int = 0
@@ -130,6 +134,10 @@ final class TranslatorViewModel: ObservableObject {
     /// M6: number of characters in the source box, shown in its footer.
     var characterCount: Int { sourceText.count }
 
+    /// Issue #10: the calm info text shown in the offline pane when source and
+    /// target language are the same — an info state, not an error.
+    static let sameLanguageInfoMessage = "Source and target language are the same — nothing to translate offline."
+
     /// M6: true when the Accessibility permission is missing — the window shows
     /// a hint banner (manual translation still works).
     var showsPermissionHint: Bool { !accessibilityGranted }
@@ -144,6 +152,7 @@ final class TranslatorViewModel: ObservableObject {
         detectedLanguage = nil
         errorMessage = nil
         errorState = nil
+        sameLanguageInfo = false
         copyConfirmation = false
     }
 
@@ -168,11 +177,12 @@ final class TranslatorViewModel: ObservableObject {
     /// M6: swap button — exchanges source and target language. The current
     /// translation becomes the new source text and is translated right away
     /// (DeepL-style). When the source is set to auto-detect, the detected
-    /// language is used; if nothing was detected yet, a language different
-    /// from the new source is picked.
+    /// language is used; if nothing was detected yet, the previous target is
+    /// kept as the new target. Issue #10: swapping two identical languages is
+    /// a no-op (the same language is now allowed on both sides).
     func swapLanguages() async {
         let previousTarget = targetLanguage
-        let newTarget = sourceLanguage ?? detectedLanguage ?? fallbackTarget(for: previousTarget)
+        let newTarget = sourceLanguage ?? detectedLanguage ?? previousTarget
         sourceLanguage = previousTarget
         targetLanguage = newTarget
         guard !translation.isEmpty else { return }
@@ -192,18 +202,26 @@ final class TranslatorViewModel: ObservableObject {
             detectedLanguage = nil
             errorMessage = nil
             errorState = nil
+            sameLanguageInfo = false
             return
         }
         if sourceLanguage == nil {
             detectedLanguage = service.detectLanguage(for: sourceText)
         }
-        // Same-language edge case: translating a language into itself fails in
-        // the engine, so pick a fallback target that differs from the source.
-        // The @Published targetLanguage makes the UI dropdown follow the switch.
+        // Issue #10: when source and target language are the same (fixed or
+        // auto-detected), there is nothing to translate offline — show a calm
+        // info state instead. No request is sent to the engine and nothing is
+        // recorded in the history. The target language is NOT switched
+        // silently anymore.
         let resolvedSource = sourceLanguage ?? detectedLanguage
         if let resolvedSource, resolvedSource == targetLanguage {
-            targetLanguage = fallbackTarget(for: resolvedSource)
+            translation = ""
+            errorMessage = nil
+            errorState = nil
+            sameLanguageInfo = true
+            return
         }
+        sameLanguageInfo = false
         isTranslating = true
         errorMessage = nil
         errorState = nil
@@ -224,18 +242,6 @@ final class TranslatorViewModel: ObservableObject {
         }
     }
 
-    /// Picks a target language different from `source` when source == target:
-    /// (1) the configured fallback language (English by default),
-    /// (2) the preferred target language, (3) the first supported language
-    /// that differs from source.
-    func fallbackTarget(for source: SupportedLanguage) -> SupportedLanguage {
-        let fallback = preferences.fallbackLanguage
-        if fallback != source { return fallback }
-        let preferred = preferences.preferredTargetLanguage
-        if preferred != source { return preferred }
-        return SupportedLanguage.all.first { $0 != source }!
-    }
-
     /// Translates automatically once the user has stopped typing for a moment.
     /// When the source becomes empty, the destination is cleared immediately
     /// (issue #1) and any pending auto-translate is cancelled.
@@ -246,6 +252,7 @@ final class TranslatorViewModel: ObservableObject {
             detectedLanguage = nil
             errorMessage = nil
             errorState = nil
+            sameLanguageInfo = false
             return
         }
         debouncer.schedule { [weak self] in

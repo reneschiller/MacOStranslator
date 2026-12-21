@@ -78,13 +78,22 @@ extension AITranslationError: LocalizedError {
 
 /// Builds the two prompts. Both prompts contain the source language (the
 /// detected one, or "auto"), the target language, and the source text, and
-/// instruct the model to answer with JSON only.
+/// instruct the model to answer with JSON only. Issue #10: when source and
+/// target language are the SAME, the prompts switch to an "optimize" branch —
+/// the model improves the text in that language (grammar, spelling, style,
+/// clarity, natural phrasing) instead of translating it. The JSON shapes stay
+/// exactly the same, so response parsing is unchanged.
 enum AIPromptBuilder {
     /// Word mode: asks for a JSON array of alternatives,
     /// [{"translation": "...", "usage": "..."}], each with a short usage note
     /// (register, context, nuance). No casual/professional split in word mode.
+    /// Same source and target language -> optimize branch (wording options /
+    /// synonyms in the same language).
     static func wordModePrompt(sourceLanguage: String, targetLanguage: String, text: String) -> String {
-        """
+        if sourceLanguage == targetLanguage {
+            return wordModeOptimizePrompt(language: sourceLanguage, text: text)
+        }
+        return """
         You are a professional translator. Translate the word or short phrase below from \(sourceLanguage) into \(targetLanguage).
 
         Respond with JSON only — no explanations, no markdown, no code fences — in exactly this shape, an array of alternative translations:
@@ -98,8 +107,13 @@ enum AIPromptBuilder {
     }
 
     /// Sentence mode: asks for JSON {"casual": "...", "professional": "..."}.
+    /// Same source and target language -> optimize branch (polished casual and
+    /// professional versions of the same-language text).
     static func sentenceModePrompt(sourceLanguage: String, targetLanguage: String, text: String) -> String {
-        """
+        if sourceLanguage == targetLanguage {
+            return sentenceModeOptimizePrompt(language: sourceLanguage, text: text)
+        }
+        return """
         You are a professional translator. Translate the text below from \(sourceLanguage) into \(targetLanguage).
 
         Respond with JSON only — no explanations, no markdown, no code fences — in exactly this shape:
@@ -109,6 +123,39 @@ enum AIPromptBuilder {
         Source language: \(sourceLanguage)
         Target language: \(targetLanguage)
         Text to translate: \(text)
+        """
+    }
+
+    /// Issue #10, word mode with source == target: asks for alternative
+    /// wordings / synonyms IN THE SAME LANGUAGE (not a translation). The JSON
+    /// shape is unchanged — [{"translation": "...", "usage": "..."}], where
+    /// "translation" now carries the alternative wording and "usage" its nuance.
+    static func wordModeOptimizePrompt(language: String, text: String) -> String {
+        """
+        You are a professional editor. The word or short phrase below is already in \(language) — do NOT translate it. Instead, suggest alternative wordings (synonyms) in \(language) that fit different registers, contexts, or nuances.
+
+        Respond with JSON only — no explanations, no markdown, no code fences — in exactly this shape, an array of alternatives:
+        [{"translation": "...", "usage": "..."}, ...]
+        Each "translation" is an alternative wording in \(language); each "usage" is a short note about register, context, or nuance (for example "formal", "informal", "more concise").
+
+        Language: \(language)
+        Text to improve: \(text)
+        """
+    }
+
+    /// Issue #10, sentence mode with source == target: asks for polished
+    /// versions of the same-language text (not a translation). The JSON shape
+    /// is unchanged — {"casual": "...", "professional": "..."}.
+    static func sentenceModeOptimizePrompt(language: String, text: String) -> String {
+        """
+        You are a professional editor. Improve the text below in \(language) — correct its grammar, spelling, punctuation, and style, and make it clearer and more natural — without changing its meaning. Do NOT translate it; the improved text stays in \(language).
+
+        Respond with JSON only — no explanations, no markdown, no code fences — in exactly this shape:
+        {"casual": "...", "professional": "..."}
+        "casual" is the polished everyday, conversational version; "professional" is the polished formal, written version. Both are in \(language).
+
+        Language: \(language)
+        Text to improve: \(text)
         """
     }
 }

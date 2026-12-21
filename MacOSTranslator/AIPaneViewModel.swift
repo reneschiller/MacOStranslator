@@ -165,6 +165,23 @@ final class AIPaneViewModel: ObservableObject {
         modelName.isEmpty ? providerName : "\(providerName) · \(modelName)"
     }
 
+    /// Issue #10: true when the source and target language are the same — the
+    /// AI then optimizes the text in that language instead of translating it.
+    var isSameLanguage: Bool {
+        guard let source = lastSourceLanguage else { return false }
+        return source == lastTargetLanguage
+    }
+
+    /// Issue #10: the mode indicator shown in the pane's header row, e.g.
+    /// "EN → EN · optimize" when optimizing, "DE → EN" when translating.
+    var modeIndicator: String {
+        let sourceCode = (lastSourceLanguage?.code ?? "auto").uppercased()
+        let targetCode = lastTargetLanguage.code.uppercased()
+        var line = "\(sourceCode) → \(targetCode)"
+        if isSameLanguage { line += " · optimize" }
+        return line
+    }
+
     /// The current answer mapped to labeled, copyable display sections.
     var sections: [AIPaneDisplaySection] {
         switch result {

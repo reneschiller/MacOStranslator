@@ -77,7 +77,9 @@ available — you install it with one click:
 - A two-pane translator window: type or paste text on the left, the
   translation appears on the right. Source and target languages are chosen
   from dropdowns; a ⇄ button swaps them; the source language is detected
-  automatically.
+  automatically. Source and target may also be set to the **same language**
+  (from 1.6.0): the offline pane then calmly says there is nothing to
+  translate, and the AI pane polishes your text in that language instead.
 - A global shortcut: select text in **any** app and press **Cmd+C twice
   quickly** (like DeepL). The translator opens with the text already
   translated into your preferred target language, ready to paste with Cmd+V.
@@ -100,7 +102,11 @@ available — you install it with one click:
   right with the AI translation — "Casual" and "Professional" for sentences,
   or a list of alternatives with usage notes for one or two words. A line under
   the pane says "Sent to <provider> — not offline." Without a stored API key
-  there is no AI UI anywhere and the app is fully offline.
+  there is no AI UI anywhere and the app is fully offline. If source and target
+  language are the **same** (e.g. English → English, from 1.6.0), the AI pane
+  does not translate but **improves** your text in that language — polished
+  casual/professional versions for sentences, or wording options with usage
+  notes for one or two words — and its header shows e.g. "EN → EN · optimize".
 - Automatic updates: the app checks for new versions by itself and offers
   them in a dialog — you install with one click (Preferences → Updates), no
   download or script needed (from 1.1.0).

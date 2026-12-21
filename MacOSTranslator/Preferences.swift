@@ -49,10 +49,12 @@ enum PaneFontSize: String, CaseIterable, Identifiable, Sendable {
 /// uses). Every change is written through immediately, and a fresh instance
 /// loaded from the same store sees the saved values (round-trip).
 ///
-/// M3 adds: preferred target language, source language mode, fallback language,
-/// and launch at login. The translator window reads these on startup and
-/// follows changes made here. Unit tests create instances with an isolated
-/// UserDefaults suite.
+/// M3 adds: preferred target language, source language mode, and launch at
+/// login. Issue #10 removed the fallback language (same-language source and
+/// target are now allowed and handled explicitly); a stored fallback value from
+/// older versions is simply ignored. The translator window reads these on
+/// startup and follows changes made here. Unit tests create instances with an
+/// isolated UserDefaults suite.
 ///
 /// Main-actor isolated: preferences are only ever read and changed from the
 /// UI (translator window, preferences window) and the tests.
@@ -68,7 +70,6 @@ final class Preferences: ObservableObject {
         static let preferredTargetLanguageCode = "preferredTargetLanguageCode"
         static let sourceLanguageMode = "sourceLanguageMode"
         static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
-        static let fallbackLanguageCode = "fallbackLanguageCode"
         static let launchAtLogin = "launchAtLogin"
         static let alwaysOnTop = "alwaysOnTop"
         static let paneFontSize = "paneFontSize"
@@ -84,17 +85,12 @@ final class Preferences: ObservableObject {
     }
 
     /// Language translations go into (default: English; owner-specified M6 default).
+    /// Issue #10: the target may equal the fixed source language — same-language
+    /// translation is handled explicitly by the translator (info state offline,
+    /// optimization in the AI pane), so no guard adjusts anything here anymore.
     @Published var preferredTargetLanguage: SupportedLanguage {
         didSet {
             defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode)
-            // The fallback language must never equal the target language.
-            if fallbackLanguage == preferredTargetLanguage {
-                fallbackLanguage = Self.languageDifferent(from: preferredTargetLanguage, preferring: .english)
-            }
-            // The fixed source language must never equal the target language.
-            if sourceLanguageMode == .fixed && fixedSourceLanguage == preferredTargetLanguage {
-                fixedSourceLanguage = Self.languageDifferent(from: preferredTargetLanguage, preferring: fallbackLanguage)
-            }
         }
     }
 
@@ -104,20 +100,9 @@ final class Preferences: ObservableObject {
     }
 
     /// The source language used while `sourceLanguageMode` is `.fixed` (default: English).
+    /// Issue #10: it may equal the preferred target language.
     @Published var fixedSourceLanguage: SupportedLanguage {
         didSet { defaults.set(fixedSourceLanguage.code, forKey: Keys.fixedSourceLanguageCode) }
-    }
-
-    /// Language used when the source language equals the target language (default: German).
-    @Published var fallbackLanguage: SupportedLanguage {
-        didSet { defaults.set(fallbackLanguage.code, forKey: Keys.fallbackLanguageCode) }
-    }
-
-    /// A supported language different from `language`, preferring `preferred` when it differs.
-    static func languageDifferent(from language: SupportedLanguage, preferring preferred: SupportedLanguage) -> SupportedLanguage {
-        if preferred != language { return preferred }
-        if .english != language { return .english }
-        return SupportedLanguage.all.first { $0 != language }!
     }
 
     /// The global trigger chord (M4): pressed twice within 500 ms in any app
@@ -177,8 +162,6 @@ final class Preferences: ObservableObject {
         self.sourceLanguageMode = modeRaw.flatMap { SourceLanguageMode(rawValue: $0) } ?? .autoDetect
         let fixedCode = defaults.string(forKey: Keys.fixedSourceLanguageCode)
         self.fixedSourceLanguage = fixedCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
-        let fallbackCode = defaults.string(forKey: Keys.fallbackLanguageCode)
-        self.fallbackLanguage = fallbackCode.flatMap { SupportedLanguage.with(code: $0) } ?? .german
         let chordModifiers = UInt(defaults.integer(forKey: Keys.triggerShortcutModifiers))
         let mods = chordModifiers != 0 ? chordModifiers : ModifierFlag.command.rawValue
         if let key = defaults.string(forKey: Keys.triggerShortcutKey), !key.isEmpty {
@@ -216,11 +199,10 @@ final class Preferences: ObservableObject {
     }
 
     /// The owner-specified defaults (M6 acceptance): preferred target English,
-    /// fallback German, source auto-detect, trigger double Cmd+C. The
-    /// fixed-source language is also reset to its default (English); the
-    /// launch-at-login toggle is left untouched.
+    /// source auto-detect, trigger double Cmd+C. The fixed-source language is
+    /// also reset to its default (English); the launch-at-login toggle is left
+    /// untouched. (Issue #10 removed the fallback language default.)
     static var defaultPreferredTargetLanguage: SupportedLanguage { .english }
-    static var defaultFallbackLanguage: SupportedLanguage { .german }
     static var defaultFixedSourceLanguage: SupportedLanguage { .english }
     static var defaultSourceLanguageMode: SourceLanguageMode { .autoDetect }
     static var defaultTriggerChord: ShortcutChord { .default }
@@ -238,15 +220,12 @@ final class Preferences: ObservableObject {
     static var defaultAIPaneVisible: Bool { true }
 
     /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
-    /// Preferences). Order matters: the source mode is set to auto-detect
-    /// first so the fixed-source guard does not fire, and the fallback is set
-    /// after the target so the fallback != target guard ends satisfied
-    /// (German fallback vs English target). Launch at login is left unchanged.
+    /// Preferences). Launch at login is left unchanged. (Issue #10 removed
+    /// the fallback language from the reset.)
     func resetToDefaults() {
         sourceLanguageMode = Self.defaultSourceLanguageMode
         fixedSourceLanguage = Self.defaultFixedSourceLanguage
         preferredTargetLanguage = Self.defaultPreferredTargetLanguage
-        fallbackLanguage = Self.defaultFallbackLanguage
         triggerChord = Self.defaultTriggerChord
         alwaysOnTop = Self.defaultAlwaysOnTop
         paneFontSize = Self.defaultPaneFontSize

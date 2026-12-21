@@ -113,8 +113,23 @@ Layout modeled on DeepL / Google Translate:
   top-right corner, in the same header row as the "offline translation"
   title (like the AI sections' copy buttons); underneath the box a line shows
   the description "Mac OS Offline Translation" (the same place where the AI
-  pane shows its info line).
+  pane shows its info line). Issue #10: when the source and target language
+  are the SAME (fixed or auto-detected), the offline pane does not call the
+  translation engine at all and nothing is recorded in the history; instead the
+  empty box shows a calm grey info text — "Source and target language are the
+  same — nothing to translate offline." (info, not an error, no red styling).
+  The target language is never switched silently anymore.
 - Window: compact (~700×360 pt), always-on-top option, remembers position.
+  Source and target language may be set to the SAME language in the dropdowns
+  (issue #10); swapping two identical languages is a no-op.
+- Issue #10: when source == target and an AI provider is configured, the AI
+  pane treats the input as an OPTIMIZATION request instead of a translation:
+  it improves the text in that language (grammar, spelling, style, clarity,
+  natural phrasing). Sentence mode still returns {"casual", "professional"}
+  — now the polished casual and professional versions; word mode (1–2 words)
+  still returns the alternatives array with usage notes — now wording options
+  / synonyms in the same language (JSON parsing unchanged). The AI pane's
+  header row shows the mode, e.g. "EN → EN · optimize".
 - The language dropdowns list only languages supported by Apple's Translation framework, plus "Detect language" for the source side.
 - Optional third (AI) pane (issues #5–#8): when an AI provider is configured (an API key exists in the Keychain) and the pane is switched on, the window shows three equal panes and its default width grows from ~700 pt to ~1050 pt; it stays resizable and its position is still remembered. An "AI" button at the right edge of the target header shows/hides the pane and the choice is persisted (default: on; "Reset to defaults" leaves it unchanged). The third pane shows a loading indicator while waiting, then either two stacked labeled sections "Casual" and "Professional" (sentence mode) or a list of alternative translations (1–2 words), each rendered as one compact inline line "N. Translation — usage note" with its own copy button on the same row (issue #9); each entry selectable; on error it shows the service's plain-language message; with an empty source box it shows an "AI translation appears here" placeholder. Real AI content starts at the very top of the box so the AI inline text aligns with the inline text of the other two boxes; only the empty placeholder sits below an empty in-box title row (same fixed height as the Apple boxes' title rows), so the placeholder aligns with the other boxes' placeholders. Underneath the box (so the box aligns with the other two panes) a small line shows the provider + selected model on the left and the privacy reminder "Sent to <provider> — not offline." on the right. The Apple panes are unchanged and never blocked by the AI pane. Without a stored API key no AI UI exists anywhere.
 
@@ -123,9 +138,8 @@ Layout modeled on DeepL / Google Translate:
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Preferred target language | English | Used in Flow A |
-| Source language mode | Auto-detect | Or a fixed language; the fixed source cannot equal the preferred target (the Preferences UI prevents it) |
-| Fallback target language | German | Used when the source language (detected or fixed) equals the target language; if it equals the source too, the preferred target is tried next, then the first other supported language. Must differ from the preferred target language (the Preferences UI enforces it) |
-| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with empty model (launch at login, the stored AI API key, and the AI pane show/hide toggle are left unchanged) |
+| Source language mode | Auto-detect | Or a fixed language; the fixed source MAY equal the preferred target language (issue #10: same-language input shows "nothing to translate" offline and optimizes in the AI pane) |
+| Reset to defaults | — | A "Reset to defaults" button in Preferences restores: target English, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with empty model (launch at login, the stored AI API key, and the AI pane show/hide toggle are left unchanged). The fallback target language preference was removed in issue #10 — a value stored by older versions is simply ignored |
 | AI translation (optional, issues #6–#8 of #5) | Provider Mistral; no API key stored | Preferences → "AI translation" section: provider preset (Mistral / OpenAI / OpenRouter / Custom), base URL (prefilled by the preset, editable only for Custom), masked API key field with show/hide toggle, and a model picker fed by the provider's model list (GET <base URL>/models; free-text fallback with a clear error on failure). The API key is stored in the **macOS Keychain only** — never in UserDefaults, never logged — and a "Remove key" button deletes it. The section shows the privacy note: "When the AI pane is visible, the text you type is sent to the selected provider. The built-in Apple translation always stays fully offline on your Mac." The feature counts as configured only when a key exists in the Keychain; without a key no AI UI exists anywhere in the app. When configured, the translator window's "AI" toggle (issue #8, default on, persisted, not touched by Reset to defaults) shows a third pane with the AI translation next to the two Apple panes (see section 4) |
 | Trigger shortcut | Double Cmd+C | Recordable double-press chord (e.g. double Cmd+C, double Cmd+X); two presses within 500 ms count as one trigger |
 | Floating window (always on top) | Off | Pin the window above others |

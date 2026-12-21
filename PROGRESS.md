@@ -22,6 +22,88 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
+## Previous issue: #10 — same source and target language allowed (offline pane shows "nothing to translate", AI pane optimizes) — **implemented, released as v1.6.0 (build 20)**
+
+- Status: implemented and released as **v1.6.0 (build 20)** — MINOR bump per
+  SPEC.md section 16 (feature issue). Pending owner acceptance on GitHub.
+- What changed (plain language): the source and target language may now be
+  set to the **same** language in the window dropdowns and in Preferences
+  (the fixed source may equal the preferred target). When they match (fixed
+  or auto-detected), the offline (Apple) pane no longer silently switches the
+  target and no longer calls the translation engine — it shows a calm grey
+  info text, **"Source and target language are the same — nothing to
+  translate offline."** (no red error styling, no history entry; emptying
+  the source still clears the pane immediately, issue #1). With an AI key
+  configured, the AI pane treats same-language input as an **optimization**
+  request: sentences get polished Casual/Professional versions, 1–2 words
+  get wording options with usage notes (synonyms in the same language), and
+  the AI pane header shows the mode, e.g. **"EN → EN · optimize"**. The
+  **"Fallback target language" preference was removed** (Preferences UI,
+  "Reset to defaults", SPEC.md section 5, README.md); a stored fallback value
+  from older versions is simply ignored. Swapping two identical languages
+  (⇄) is a no-op. Normal translation between different languages is
+  unchanged.
+- Code: `TranslatorViewModel.swift` — new `sameLanguageInfo` state +
+  `sameLanguageInfoMessage`; `translateNow()` shows the info state and
+  returns before any engine call when source == target; the silent
+  `fallbackTarget` switch is gone; `swapLanguages()` uses the previous target
+  when nothing is detected. `Preferences.swift` — `fallbackLanguage`, its
+  UserDefaults key, both collision guards, and the reset entry removed.
+  `PreferencesView.swift` — fallback picker removed; the fixed-source picker
+  offers all languages; reset help texts updated. `AITranslationService.swift`
+  — `AIPromptBuilder` gained the same-language optimize branch
+  (`wordModeOptimizePrompt` / `sentenceModeOptimizePrompt`, identical JSON
+  shapes, so parsing is unchanged). `AIPaneViewModel.swift` — `isSameLanguage`
+  + `modeIndicator` ("EN → EN · optimize"). `TranslatorView.swift` — the
+  offline box shows the info text in place of the placeholder (same grey
+  styling); the AI pane header row shows the mode indicator.
+  `project.pbxproj`: MARKETING_VERSION 1.5.0 → 1.6.0, CURRENT_PROJECT_VERSION
+  19 → 20 (all four configurations).
+- Tests: replaced the old same-language-fallback tests with issue-#10 tests —
+  info state without engine call (fixed and auto-detected), no history entry,
+  info clears when languages differ again or the source is emptied, debounced
+  auto-translate shows the info state, shortcut-triggered same-language text
+  shows the info state, preferences allow fixed source == target, legacy
+  stored fallback ignored, swap with identical languages is a no-op,
+  prompt builder optimize branch (word + sentence, JSON shapes unchanged),
+  real service sends the optimize prompt for same-language input, AI pane
+  mode indicator, and source-level guards (fallback fully removed; info state
+  and optimize mode wired). Bundle-version test expects 1.6.0 / build 20.
+- Verification: `xcodebuild build` and `build-for-testing` (Release) pass —
+  BUILD SUCCEEDED; built app's Info.plist carries 1.6.0 / 20. Full suite via
+  `xcrun xctest` on the Release test bundle: **204 tests, only the known
+  pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey` failure**
+  (reads the real login Keychain; green on the clean CI runner — the Actions
+  workflow is authoritative). `appcast.xml` refreshed for 1.6.0 (build 20),
+  EdDSA signature produced with `sign_update --ed-key-file` and verified with
+  `sign_update --verify` (a bogus signature fails verification, the real one
+  passes).
+- Release: GitHub Release **v1.6.0** with assets `MacOSTranslator-v1.6.0.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`, with
+  plain-language notes; `CHANGELOG.md` 1.6.0 entry added; SPEC.md sections 4/5
+  and README.md updated. Actions workflow green on the push.
+- Owner should check next (using the `v1.6.0` release asset
+  `MacOSTranslator-v1.6.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. In the translator window, set source and target both to e.g. English,
+     type a sentence → the offline box shows the calm grey **"Source and
+     target language are the same — nothing to translate offline."** (no red
+     error, no history entry); the target dropdown stays on English.
+  3. With an AI key configured, the same input in the AI pane returns polished
+     Casual/Professional versions, and the pane header reads
+     **"EN → EN · optimize"**; a 1–2 word input returns wording options with
+     usage notes.
+  4. Preferences: a fixed source language equal to the preferred target is
+     allowed; there is **no "Fallback target language" picker** anymore and
+     the "Reset to defaults" text no longer mentions it.
+  5. Different languages still translate normally; the ⇄ swap works, and
+     swapping two identical languages changes nothing.
+  6. Menu bar bottom line and window title read **"MacOSTranslator 1.6.0
+     (build 20)"**.
+  7. On GitHub: release **`v1.6.0`** exists with the zip and `appcast.xml`
+     assets (announcing build 20 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.6.0 entry.
+
 ## Previous issue: #9 — AI word-alternatives list shows the usage note inline — **ACCEPTED and CLOSED (2026-12-20)**
 
 - Status: implemented and released as **v1.5.0 (build 19)** — MINOR bump per

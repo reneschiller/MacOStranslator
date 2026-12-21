@@ -242,6 +242,10 @@ struct TranslatorView: View {
                     // box, like the AI sections' copy buttons.
                     let isError = viewModel.errorMessage != nil && viewModel.translation.isEmpty
                     let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
+                    // Issue #10: when source and target language are the same, the
+                    // offline box shows a calm info state (grey, not red) — no
+                    // engine call happened, so there is nothing else to show.
+                    let infoText = viewModel.sameLanguageInfo ? TranslatorViewModel.sameLanguageInfoMessage : nil
                     ZStack(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(Color(nsColor: .textBackgroundColor))
@@ -283,8 +287,11 @@ struct TranslatorView: View {
                                          spellCheckLanguage: nil)
                                 // Owner request: the empty offline box shows a dark grey
                                 // description, aligned like the source box's placeholder.
+                                // Issue #10: with the same language on both sides the
+                                // box instead shows the "nothing to translate" info text
+                                // (same calm grey styling, not an error).
                                 if output.isEmpty {
-                                    Text("Offline translation appears here")
+                                    Text(infoText ?? "Offline translation appears here")
                                         .font(.system(size: paneFontSize))
                                         .foregroundStyle(.secondary)
                                         .padding(.leading, 8)
@@ -315,10 +322,16 @@ struct TranslatorView: View {
                         .frame(width: Self.gapWidth)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        // Empty header row keeps the AI box at the same height as
-                        // the other two boxes.
-                        HStack {}
-                            .frame(height: Self.headerHeight)
+                        // Header row keeps the AI box at the same height as the
+                        // other two boxes; it shows the current mode, e.g.
+                        // "EN → EN · optimize" when source and target language
+                        // are the same (issue #10).
+                        HStack(spacing: 4) {
+                            Text(aiPane.modeIndicator)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(height: Self.headerHeight)
                         AIPaneView(pane: aiPane,
                                    fontSize: paneFontSize,
                                    isSourceEmpty: viewModel.sourceText.isEmpty)

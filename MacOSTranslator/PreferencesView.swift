@@ -28,27 +28,21 @@ struct PreferencesView: View {
                         Text(language.name).tag(language)
                     }
                 }
-                // The fallback must differ from the target, so the current
-                // target is not offered here.
-                Picker("Fallback target language", selection: $preferences.fallbackLanguage) {
-                    ForEach(SupportedLanguage.all.filter { $0 != preferences.preferredTargetLanguage }) { language in
-                        Text(language.name).tag(language)
-                    }
-                }
-                .help("Used when the source and target language would be the same. Must differ from the preferred target language.")
                 Picker("Source language", selection: $preferences.sourceLanguageMode) {
                     ForEach(SourceLanguageMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
                 if preferences.sourceLanguageMode == .fixed {
-                    // The fixed source must never equal the target language,
-                    // so the current target is not offered here.
+                    // Issue #10: the fixed source may equal the preferred
+                    // target language (same-language optimization), so all
+                    // languages are offered here.
                     Picker("Fixed source language", selection: $preferences.fixedSourceLanguage) {
-                        ForEach(SupportedLanguage.all.filter { $0 != preferences.preferredTargetLanguage }) { language in
+                        ForEach(SupportedLanguage.all) { language in
                             Text(language.name).tag(language)
                         }
                     }
+                    .help("May be the same as the preferred target language — the offline pane then shows \"nothing to translate\" and the AI pane polishes the text in that language.")
                 }
             }
             Section("Text input") {
@@ -212,8 +206,8 @@ struct PreferencesView: View {
                     preferences.resetToDefaults()
                     aiSettings.resetToDefaults()
                 }
-                .help("Restores: preferred target English, fallback German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with an empty model. The stored AI API key is kept.")
-                Text("Restores the default settings: preferred target English, fallback German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, autocorrection off, and the AI provider settings (provider, base URL, model). Launch at login and the stored AI API key are left unchanged.")
+                .help("Restores: preferred target English, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with an empty model. The stored AI API key is kept.")
+                Text("Restores the default settings: preferred target English, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, autocorrection off, and the AI provider settings (provider, base URL, model). Launch at login and the stored AI API key are left unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -172,6 +172,7 @@ final class MacOSTranslatorTests: XCTestCase {
         mock.result = "Bonjour le monde"
         mock.detected = .init(code: "en", name: "English")
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german // detected English != target German, so a real translation happens
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         XCTAssertEqual(viewModel.translation, "Bonjour le monde")
@@ -199,10 +200,10 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertNotNil(viewModel.errorMessage)
     }
 
-    // MARK: - M2: same-language fallback (source == target → English)
+    // MARK: - Issue #10: same source and target language — offline info state
 
     @MainActor
-    func testSameLanguageAutoDetectSwitchesTargetToEnglish() async {
+    func testSameLanguageAutoDetectShowsInfoStateWithoutEngineCall() async {
         let mock = MockTranslationService()
         mock.result = "Hello world"
         mock.detected = .german
@@ -210,15 +211,16 @@ final class MacOSTranslatorTests: XCTestCase {
         viewModel.targetLanguage = .german // German text, target German
         viewModel.sourceText = "Hallo Welt"
         await viewModel.translateNow()
-        XCTAssertEqual(viewModel.targetLanguage, .english, "Source == target must switch the target to English")
-        XCTAssertEqual(mock.calls.count, 1)
-        XCTAssertEqual(mock.calls[0].target, .english, "The translation must go into the switched target")
-        XCTAssertEqual(viewModel.translation, "Hello world")
-        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertEqual(viewModel.targetLanguage, .german, "Source == target must NOT switch the target anymore")
+        XCTAssertTrue(viewModel.sameLanguageInfo, "Source == target must show the info state")
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertNil(viewModel.errorMessage, "The info state is not an error")
+        XCTAssertNil(viewModel.errorState)
+        XCTAssertEqual(mock.calls.count, 0, "No request must be sent to the Apple translation engine")
     }
 
     @MainActor
-    func testSameLanguageManualSelectionSwitchesTargetToEnglish() async {
+    func testSameLanguageManualSelectionShowsInfoStateWithoutEngineCall() async {
         let mock = MockTranslationService()
         mock.result = "Bonjour"
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
@@ -226,105 +228,69 @@ final class MacOSTranslatorTests: XCTestCase {
         viewModel.targetLanguage = .german // manually selected same language
         viewModel.sourceText = "Hallo"
         await viewModel.translateNow()
-        XCTAssertEqual(viewModel.targetLanguage, .english)
-        XCTAssertEqual(mock.calls[0].source, .german)
-        XCTAssertEqual(mock.calls[0].target, .english)
-        XCTAssertEqual(viewModel.translation, "Bonjour")
+        XCTAssertEqual(viewModel.targetLanguage, .german, "The target must stay as selected")
+        XCTAssertTrue(viewModel.sameLanguageInfo)
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertEqual(mock.calls.count, 0, "Same language on both sides must not reach the engine")
     }
 
     @MainActor
-    func testEnglishSourceWithEnglishTargetSwitchesToGerman() async {
+    func testSameLanguageInfoStateIsNotRecordedInHistory() async {
+        let mock = MockTranslationService()
+        mock.detected = .english
+        let history = MockHistoryStore()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        viewModel.targetLanguage = .english // English text, English target
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertTrue(viewModel.sameLanguageInfo)
+        XCTAssertTrue(history.entries.isEmpty, "A same-language info state must not be recorded in the history")
+        XCTAssertEqual(mock.calls.count, 0)
+    }
+
+    @MainActor
+    func testSameLanguageInfoStateClearsWhenLanguagesDifferAgain() async {
         let mock = MockTranslationService()
         mock.result = "Hallo Welt"
         mock.detected = .english
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
-        viewModel.targetLanguage = .english // e.g. left at English by a previous fallback
+        viewModel.targetLanguage = .english
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
-        XCTAssertEqual(viewModel.targetLanguage, .german,
-                       "English source + English target must fall back to the default fallback (German)")
-        XCTAssertEqual(mock.calls[0].target, .german)
+        XCTAssertTrue(viewModel.sameLanguageInfo)
+        viewModel.targetLanguage = .german // different language again
+        await viewModel.translateNow()
+        XCTAssertFalse(viewModel.sameLanguageInfo, "The info state must clear once the languages differ")
         XCTAssertEqual(viewModel.translation, "Hallo Welt")
-        XCTAssertNil(viewModel.errorMessage)
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].target, .german)
     }
 
     @MainActor
-    func testFallbackFallsThroughToPreferredWhenFallbackEqualsSource() async {
-        let prefs = makeTestPreferences()
-        prefs.fallbackLanguage = SupportedLanguage(code: "fr", name: "French")
-        let mock = MockTranslationService()
-        let viewModel = TranslatorViewModel(service: mock, preferences: prefs)
-        viewModel.sourceLanguage = SupportedLanguage(code: "fr", name: "French")
-        viewModel.targetLanguage = SupportedLanguage(code: "fr", name: "French")
-        viewModel.sourceText = "Bonjour"
-        await viewModel.translateNow()
-        // French fallback == source, so the next in the chain is the preferred target (English by default).
-        XCTAssertEqual(viewModel.targetLanguage, .english,
-                       "Fallback == source must fall through to the preferred target")
-        XCTAssertEqual(mock.calls[0].target, .english)
-    }
-
-    @MainActor
-    func testFallbackLanguagePreferenceIsUsedWhenItDiffersFromSource() async {
-        let prefs = makeTestPreferences()
-        prefs.fallbackLanguage = SupportedLanguage(code: "ja", name: "Japanese")
+    func testSameLanguageInfoStateClearsWhenSourceIsEmptied() async {
         let mock = MockTranslationService()
         mock.detected = .english
-        let viewModel = TranslatorViewModel(service: mock, preferences: prefs)
-        viewModel.targetLanguage = .english // English source, English target
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = .english
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
-        XCTAssertEqual(viewModel.targetLanguage.code, "ja",
-                       "The configured fallback language (Japanese) must be used when it differs from the source")
-        XCTAssertEqual(mock.calls[0].target.code, "ja")
+        XCTAssertTrue(viewModel.sameLanguageInfo)
+        viewModel.sourceText = "" // issue #1 behavior: empty source clears immediately
+        XCTAssertFalse(viewModel.sameLanguageInfo, "Emptying the source must clear the info state too")
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertEqual(mock.calls.count, 0)
     }
 
-    @MainActor
-    func testFallbackFallsToFirstSupportedWhenFallbackAndPreferredBothEqualSource() async {
-        let prefs = makeTestPreferences()
-        prefs.fallbackLanguage = .english
-        prefs.preferredTargetLanguage = .english
-        let mock = MockTranslationService()
-        mock.detected = .english
-        let viewModel = TranslatorViewModel(service: mock, preferences: prefs)
-        viewModel.targetLanguage = .english // English source, English target, English fallback+preferred
-        viewModel.sourceText = "Hello world"
-        await viewModel.translateNow()
-        let expected = SupportedLanguage.all.first { $0 != .english }!
-        XCTAssertEqual(viewModel.targetLanguage, expected,
-                       "When fallback and preferred both equal the source, use the first other supported language")
-        XCTAssertEqual(mock.calls[0].target, expected)
-    }
+    // MARK: - M3: fixed source may equal the target (issue #10)
 
     @MainActor
-    func testAutoDetectCollisionUsesConfiguredFallback() async {
-        let prefs = makeTestPreferences()
-        prefs.fallbackLanguage = SupportedLanguage(code: "fr", name: "French")
-        let mock = MockTranslationService()
-        mock.result = "Bonjour le monde"
-        mock.detected = .german
-        let viewModel = TranslatorViewModel(service: mock, preferences: prefs)
-        viewModel.targetLanguage = .german // detected German source, German target
-        viewModel.sourceText = "Hallo Welt"
-        await viewModel.translateNow()
-        XCTAssertEqual(viewModel.targetLanguage.code, "fr",
-                       "Auto-detect collision must also use the configured fallback language")
-        XCTAssertEqual(mock.calls[0].target.code, "fr")
-        XCTAssertNil(viewModel.errorMessage)
-    }
-
-    // MARK: - M3: fixed source must never equal the target
-
-    @MainActor
-    func testPreferencesPreventFixedSourceEqualToTarget() {
+    func testPreferencesAllowFixedSourceEqualToTarget() {
         let prefs = makeTestPreferences()
         prefs.sourceLanguageMode = .fixed
         prefs.fixedSourceLanguage = SupportedLanguage(code: "fr", name: "French")
         prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
-        XCTAssertNotEqual(prefs.fixedSourceLanguage, prefs.preferredTargetLanguage,
-                         "Changing the target to the fixed source must auto-adjust the fixed source")
-        XCTAssertEqual(prefs.fixedSourceLanguage, .german,
-                       "The fixed source falls back to the fallback language (German) when it differs from the target")
+        XCTAssertEqual(prefs.fixedSourceLanguage, prefs.preferredTargetLanguage,
+                       "A fixed source equal to the target must be allowed (issue #10)")
     }
 
     @MainActor
@@ -334,36 +300,6 @@ final class MacOSTranslatorTests: XCTestCase {
         prefs.fixedSourceLanguage = SupportedLanguage(code: "fr", name: "French")
         prefs.preferredTargetLanguage = SupportedLanguage(code: "es", name: "Spanish")
         XCTAssertEqual(prefs.fixedSourceLanguage.code, "fr", "An unrelated target change must not touch the fixed source")
-    }
-
-    // MARK: - M3: fallback must differ from the preferred target
-
-    @MainActor
-    func testPreferencesPreventFallbackEqualToTarget() {
-        let prefs = makeTestPreferences()
-        prefs.preferredTargetLanguage = .german // default fallback is German -> collision
-        XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
-                         "Changing the target to the fallback language must auto-move the fallback")
-        XCTAssertEqual(prefs.fallbackLanguage, .english,
-                       "The fallback moves to English, the preferred different language, when the target becomes German")
-    }
-
-    @MainActor
-    func testFallbackUnchangedWhenTargetChangesToSomethingElse() {
-        let prefs = makeTestPreferences() // fallback German, target English
-        prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
-        XCTAssertEqual(prefs.fallbackLanguage, .german, "No collision -> the fallback must stay unchanged")
-    }
-
-    @MainActor
-    func testFallbackGuardSurvivesReload() {
-        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
-        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        prefs.preferredTargetLanguage = .german // forces the fallback to move
-        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
-        XCTAssertEqual(reloaded.preferredTargetLanguage, .german)
-        XCTAssertNotEqual(reloaded.fallbackLanguage, reloaded.preferredTargetLanguage,
-                         "The adjusted fallback must persist and still differ from the target after reload")
     }
 
     @MainActor
@@ -379,7 +315,7 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
-    func testDebouncedAutoTranslateAlsoAppliesFallback() async {
+    func testDebouncedAutoTranslateAlsoShowsSameLanguageInfo() async {
         let mock = MockTranslationService()
         mock.result = "Hello world"
         mock.detected = .german
@@ -387,12 +323,12 @@ final class MacOSTranslatorTests: XCTestCase {
         viewModel.targetLanguage = .german
         viewModel.sourceText = "Hallo Welt" // triggers the debounced auto-translate
         let deadline = Date().addingTimeInterval(2.0)
-        while viewModel.translation.isEmpty && Date() < deadline {
+        while !viewModel.sameLanguageInfo && Date() < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
-        XCTAssertEqual(viewModel.translation, "Hello world", "Auto-translate should also translate via the fallback")
-        XCTAssertEqual(viewModel.targetLanguage, .english)
-        XCTAssertEqual(mock.calls[0].target, .english)
+        XCTAssertTrue(viewModel.sameLanguageInfo, "Auto-translate with source == target must show the info state")
+        XCTAssertEqual(viewModel.targetLanguage, .german, "The target must not switch silently anymore")
+        XCTAssertEqual(mock.calls.count, 0, "No engine call for same-language input")
     }
 
     // MARK: - M2: auto-translate debounce timing
@@ -454,7 +390,6 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Default target language must be English (owner-specified M6 default)")
         XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Default source mode must be auto-detect")
         XCTAssertEqual(prefs.fixedSourceLanguage, .english, "Default fixed source language must be English")
-        XCTAssertEqual(prefs.fallbackLanguage, .german, "Default fallback language must be German (owner-specified M6 default)")
         XCTAssertFalse(prefs.launchAtLogin, "Launch at login must default to off")
         XCTAssertNil(prefs.effectiveSourceLanguage, "Auto-detect mode means no fixed source language")
     }
@@ -476,7 +411,6 @@ final class MacOSTranslatorTests: XCTestCase {
         prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
         prefs.sourceLanguageMode = .fixed
         prefs.fixedSourceLanguage = SupportedLanguage(code: "es", name: "Spanish")
-        prefs.fallbackLanguage = SupportedLanguage(code: "ja", name: "Japanese")
         prefs.launchAtLogin = true
 
         // A fresh instance over the same store must see the saved values.
@@ -484,7 +418,6 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertEqual(reloaded.preferredTargetLanguage.code, "fr")
         XCTAssertEqual(reloaded.sourceLanguageMode, .fixed)
         XCTAssertEqual(reloaded.fixedSourceLanguage.code, "es")
-        XCTAssertEqual(reloaded.fallbackLanguage.code, "ja")
         XCTAssertTrue(reloaded.launchAtLogin)
     }
 
@@ -494,12 +427,21 @@ final class MacOSTranslatorTests: XCTestCase {
         defaults.set("xx", forKey: Preferences.Keys.preferredTargetLanguageCode)
         defaults.set("bogus", forKey: Preferences.Keys.sourceLanguageMode)
         defaults.set("xx", forKey: Preferences.Keys.fixedSourceLanguageCode)
-        defaults.set("xx", forKey: Preferences.Keys.fallbackLanguageCode)
         let prefs = Preferences(defaults: defaults)
         XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Unknown language code must fall back to English")
         XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Unknown mode must fall back to auto-detect")
         XCTAssertEqual(prefs.fixedSourceLanguage, .english, "Unknown fixed language must fall back to English")
-        XCTAssertEqual(prefs.fallbackLanguage, .german, "Unknown fallback language must fall back to German")
+    }
+
+    /// Issue #10: a fallback language value stored by an older version is simply
+    /// ignored — the preference no longer exists.
+    @MainActor
+    func testStoredFallbackValueFromOlderVersionsIsIgnored() {
+        let defaults = UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!
+        defaults.set("de", forKey: "fallbackLanguageCode")
+        let prefs = Preferences(defaults: defaults)
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english, "A legacy stored fallback must not affect anything")
+        XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect)
     }
 
     // MARK: - M3: translator window and preferences stay in sync
@@ -546,19 +488,19 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
-    func testSameLanguageFallbackUsesPreferredTargetFromPreferences() async {
+    func testSameLanguageShowsInfoStateRegardlessOfPreferredTarget() async {
         let prefs = makeTestPreferences()
         prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
-        prefs.fallbackLanguage = .english // fallback == source, so the chain falls through to the preferred target
         let mock = MockTranslationService()
         mock.detected = .english
         let viewModel = TranslatorViewModel(service: mock, preferences: prefs)
         viewModel.targetLanguage = .english // English source with English target
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
-        XCTAssertEqual(viewModel.targetLanguage.code, "fr",
-                       "Fallback must use the configured preferred target (French), not a hardcoded language")
-        XCTAssertEqual(mock.calls[0].target.code, "fr")
+        XCTAssertEqual(viewModel.targetLanguage, .english,
+                       "Issue #10: the target must NOT silently switch to the preferred target anymore")
+        XCTAssertTrue(viewModel.sameLanguageInfo)
+        XCTAssertEqual(mock.calls.count, 0, "No engine call for same-language input")
         XCTAssertNil(viewModel.errorMessage)
     }
 
@@ -1043,7 +985,7 @@ final class MacOSTranslatorTests: XCTestCase {
     func testApplyTriggeredTextResetsSessionDropdownsToPreferences() async {
         let prefs = makeTestPreferences() // auto-detect, preferred target English
         let mock = MockTranslationService()
-        mock.detected = SupportedLanguage(code: "fr", name: "French") // detected != target, so no same-language fallback fires
+        mock.detected = SupportedLanguage(code: "fr", name: "French") // detected != target, so no same-language info state fires
         let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
         // Leftover session choices in an already-open window.
         viewModel.targetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
@@ -1069,18 +1011,18 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
-    func testApplyTriggeredTextAppliesSameLanguageFallback() async {
+    func testApplyTriggeredTextWithSameLanguageShowsInfoState() async {
         let prefs = makeTestPreferences()
         prefs.preferredTargetLanguage = .german // target German ...
-        prefs.fallbackLanguage = .english // ... with English fallback
         let mock = MockTranslationService()
         mock.result = "Hello world"
         mock.detected = .german // captured text is German while the target is German
         let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
         await viewModel.applyTriggeredText("Hallo Welt")
-        XCTAssertEqual(viewModel.targetLanguage, .english, "German text with German target must fall back to English")
-        XCTAssertEqual(mock.calls[0].target, .english)
-        XCTAssertEqual(viewModel.translation, "Hello world")
+        XCTAssertEqual(viewModel.targetLanguage, .german, "Issue #10: the target must stay German (no silent switch)")
+        XCTAssertTrue(viewModel.sameLanguageInfo, "Same-language shortcut text must show the info state")
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertEqual(mock.calls.count, 0, "No engine call for same-language input")
         XCTAssertNil(viewModel.errorMessage)
     }
 
@@ -1090,7 +1032,9 @@ final class MacOSTranslatorTests: XCTestCase {
         let mock = MockTranslationService()
         mock.result = "Hallo Welt"
         mock.detected = .english
-        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(),
+        let prefs = makeTestPreferences()
+        prefs.preferredTargetLanguage = .german // detected English != preferred target German
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs,
                                             debouncer: Debouncer(delay: 60), triggeredText: store)
         store.pendingText.send("Hello world") // what the AppDelegate does on a trigger
         let deadline = Date().addingTimeInterval(2.0)
@@ -1214,15 +1158,28 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     @MainActor
-    func testSwapWithoutDetectedLanguagePicksADifferentTarget() async {
+    func testSwapWithoutDetectedLanguageKeepsPreviousTargetAsNewTarget() async {
         let mock = MockTranslationService()
         mock.detected = nil // nothing detected yet
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
         viewModel.targetLanguage = .german
         await viewModel.swapLanguages()
         XCTAssertEqual(viewModel.sourceLanguage, .german)
-        XCTAssertNotEqual(viewModel.targetLanguage, .german,
-                          "The new target must differ from the new source")
+        // Issue #10: the same language on both sides is allowed now, so with
+        // nothing detected the previous target simply becomes the new target.
+        XCTAssertEqual(viewModel.targetLanguage, .german)
+    }
+
+    @MainActor
+    func testSwapWithIdenticalLanguagesIsANoOp() async {
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.sourceLanguage = .english
+        viewModel.targetLanguage = .english // identical languages
+        await viewModel.swapLanguages()
+        XCTAssertEqual(viewModel.sourceLanguage, .english, "Swapping two identical languages must be a no-op")
+        XCTAssertEqual(viewModel.targetLanguage, .english)
+        XCTAssertEqual(mock.calls.count, 0, "Nothing to retranslate without a result")
     }
 
     // MARK: - M6: character count
@@ -1244,7 +1201,9 @@ final class MacOSTranslatorTests: XCTestCase {
         let mock = MockTranslationService()
         mock.result = "Hallo Welt"
         mock.detected = .english
-        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        let prefs = makeTestPreferences()
+        prefs.preferredTargetLanguage = .german // detected English != preferred target German
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
         let before = viewModel.selectResultSignal
         await viewModel.applyTriggeredText("Hello world")
         XCTAssertEqual(viewModel.selectResultSignal, before + 1,
@@ -1301,18 +1260,14 @@ final class MacOSTranslatorTests: XCTestCase {
         let prefs = makeTestPreferences()
         // Move everything away from the defaults first.
         prefs.preferredTargetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
-        prefs.fallbackLanguage = SupportedLanguage(code: "fr", name: "French")
         prefs.sourceLanguageMode = .fixed
         prefs.fixedSourceLanguage = SupportedLanguage(code: "es", name: "Spanish")
         prefs.triggerChord = ShortcutChord(key: "S", modifiers: ModifierFlag.command.rawValue | ModifierFlag.shift.rawValue)
         prefs.resetToDefaults()
         XCTAssertEqual(prefs.preferredTargetLanguage, .english, "Reset must restore English as the preferred target")
-        XCTAssertEqual(prefs.fallbackLanguage, .german, "Reset must restore German as the fallback")
         XCTAssertEqual(prefs.sourceLanguageMode, .autoDetect, "Reset must restore auto-detect source mode")
         XCTAssertEqual(prefs.fixedSourceLanguage, .english, "Reset must restore the default fixed source (English)")
         XCTAssertEqual(prefs.triggerChord, .default, "Reset must restore double Cmd+C")
-        XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
-                          "The fallback != target guard must still hold after reset")
     }
 
     @MainActor
@@ -1324,7 +1279,6 @@ final class MacOSTranslatorTests: XCTestCase {
         prefs.resetToDefaults()
         let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
         XCTAssertEqual(reloaded.preferredTargetLanguage, .english)
-        XCTAssertEqual(reloaded.fallbackLanguage, .german)
         XCTAssertEqual(reloaded.sourceLanguageMode, .autoDetect)
         XCTAssertEqual(reloaded.triggerChord, .default)
     }
@@ -1336,13 +1290,6 @@ final class MacOSTranslatorTests: XCTestCase {
         prefs.preferredTargetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
         prefs.resetToDefaults()
         XCTAssertTrue(prefs.launchAtLogin, "Reset to defaults must not touch the launch-at-login toggle")
-    }
-
-    @MainActor
-    func testDefaultFallbackDiffersFromDefaultTarget() {
-        let prefs = makeTestPreferences()
-        XCTAssertNotEqual(prefs.fallbackLanguage, prefs.preferredTargetLanguage,
-                          "The default fallback (German) must differ from the default target (English)")
     }
 
     // MARK: - M6 acceptance: auto-detect can be restored after a swap
@@ -1360,6 +1307,7 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertNotNil(viewModel.sourceLanguage, "After a swap the source is a fixed language")
         viewModel.enableAutoDetect()
         XCTAssertNil(viewModel.sourceLanguage, "The Auto control must switch the source back to auto-detect")
+        viewModel.targetLanguage = .german // keep the languages different (issue #10 allows same, but this test checks auto-detect)
         viewModel.sourceText = "Bonjour"
         await viewModel.translateNow()
         XCTAssertNil(mock.calls.last?.source, "With auto-detect restored, the engine gets a nil source (auto-detect)")
@@ -1524,8 +1472,10 @@ final class MacOSTranslatorTests: XCTestCase {
         let mock = MockTranslationService()
         mock.result = "Hallo Welt"
         mock.detected = .english
+        let prefs = makeTestPreferences()
+        prefs.preferredTargetLanguage = .german // detected English != preferred target German
         let history = MockHistoryStore()
-        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, history: history)
         await viewModel.applyTriggeredText("Hello world")
         XCTAssertEqual(history.entries.count, 1, "A shortcut-triggered translation must be recorded too")
         XCTAssertEqual(history.entries[0].translation, "Hallo Welt")
@@ -1561,6 +1511,7 @@ final class MacOSTranslatorTests: XCTestCase {
         mock.detected = .english
         let history = MockHistoryStore()
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), history: history)
+        viewModel.targetLanguage = .german // detected English != target German
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         XCTAssertEqual(viewModel.historyEntries.count, 1)
@@ -1592,6 +1543,7 @@ final class MacOSTranslatorTests: XCTestCase {
         mock.result = "Hallo Welt"
         mock.detected = .english
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german // detected English != target German
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         XCTAssertFalse(viewModel.translation.isEmpty)
@@ -1650,6 +1602,7 @@ final class MacOSTranslatorTests: XCTestCase {
         mock.result = "Hallo Welt"
         mock.detected = .english
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german // detected English != target German
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         XCTAssertEqual(viewModel.translation, "Hallo Welt")
@@ -1668,6 +1621,7 @@ final class MacOSTranslatorTests: XCTestCase {
         mock.result = "Hallo Welt"
         mock.detected = .english
         let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        viewModel.targetLanguage = .german // detected English != target German
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         viewModel.sourceText = ""
@@ -1790,14 +1744,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.5.0) and
-        // CURRENT_PROJECT_VERSION (19) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.5.0 and CFBundleVersion = 19.
+        // The test target is built with the same MARKETING_VERSION (1.6.0) and
+        // CURRENT_PROJECT_VERSION (20) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.6.0 and CFBundleVersion = 20.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.5.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "19")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.5.0 (build 19)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.5.0 (build 19)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.6.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "20")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.6.0 (build 20)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.6.0 (build 20)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2670,6 +2624,88 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertTrue(sentence.contains("JSON only"))
     }
 
+    /// Issue #10: the prompt builder has a same-language "optimize" branch.
+    /// Word mode with source == target asks for alternative wordings in the
+    /// same language (JSON shape unchanged); sentence mode asks for polished
+    /// casual/professional versions. Different languages keep the translate prompts.
+    func testAIPromptsHaveSameLanguageOptimizeBranch() {
+        let word = AIPromptBuilder.wordModePrompt(sourceLanguage: "English", targetLanguage: "English", text: "Done")
+        XCTAssertTrue(word.contains("English") && word.contains("Done"))
+        XCTAssertTrue(word.contains("do NOT translate"), "same-language word mode must not ask for a translation")
+        XCTAssertTrue(word.contains("alternative wordings") || word.contains("synonyms"),
+                      "same-language word mode must ask for wording options / synonyms")
+        XCTAssertTrue(word.contains("\"translation\"") && word.contains("\"usage\""),
+                      "the JSON shape must stay [{\"translation\", \"usage\"}] so parsing is unchanged")
+        XCTAssertTrue(word.contains("JSON only"))
+        XCTAssertFalse(word.contains("into English"), "the optimize prompt must not say \"translate into English\"")
+
+        let sentence = AIPromptBuilder.sentenceModePrompt(sourceLanguage: "English", targetLanguage: "English", text: "their going to the store")
+        XCTAssertTrue(sentence.contains("English") && sentence.contains("their going to the store"))
+        XCTAssertTrue(sentence.contains("Improve") && sentence.contains("Do NOT translate"),
+                      "same-language sentence mode must ask to improve the text, not translate it")
+        XCTAssertTrue(sentence.contains("\"casual\"") && sentence.contains("\"professional\""),
+                      "the JSON shape must stay {\"casual\", \"professional\"} so parsing is unchanged")
+        XCTAssertTrue(sentence.contains("JSON only"))
+
+        // Different languages still produce the translate prompts (unchanged).
+        let wordTranslate = AIPromptBuilder.wordModePrompt(sourceLanguage: "German", targetLanguage: "English", text: "Haus")
+        XCTAssertTrue(wordTranslate.contains("Translate"), "different languages must keep the translate prompt")
+        let sentenceTranslate = AIPromptBuilder.sentenceModePrompt(sourceLanguage: "German", targetLanguage: "English", text: "Hallo")
+        XCTAssertTrue(sentenceTranslate.contains("Translate"), "different languages must keep the translate prompt")
+    }
+
+    /// Issue #10: the real service sends the optimize prompt when source and
+    /// target language names match (and the translate prompt when they differ).
+    func testAIRequestUsesOptimizePromptForSameLanguage() async {
+        let keychain = MockAIKeychain()
+        try? keychain.saveAPIKey("test-key-123")
+        let transport = MockAITransport()
+        let service = URLSessionAITranslationService(baseURL: URL(string: "https://api.mistral.ai/v1")!,
+                                                     model: "mistral-small",
+                                                     keyStore: keychain,
+                                                     transport: transport)
+        let box = ResultBox()
+        // Same language on both sides -> optimize prompt.
+        service.translate(text: "their going to the store", from: "English", to: "English") { box.result = $0 }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(transport.requests.count, 1)
+        let body = try? JSONSerialization.jsonObject(with: transport.requests[0].httpBody ?? Data()) as? [String: Any]
+        let messages = body?["messages"] as? [[String: Any]]
+        let systemPrompt = messages?.first?["content"] as? String ?? ""
+        XCTAssertTrue(systemPrompt.contains("Improve") && systemPrompt.contains("Do NOT translate"),
+                      "same-language input must produce the optimize prompt")
+        XCTAssertTrue(systemPrompt.contains("their going to the store"))
+        XCTAssertFalse(systemPrompt.contains("into English"))
+        // The answer still parses with the unchanged JSON shapes.
+        transport.respondLast(data: chatResponseData(content: #"{"casual": "they're going to the store", "professional": "They are going to the store"}"#),
+                              response: httpResponse(status: 200), error: nil)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(box.result, .success(.sentence(casual: "they're going to the store", professional: "They are going to the store")))
+
+        // Different languages -> translate prompt (unchanged).
+        let box2 = ResultBox()
+        service.translate(text: "Haus", from: "German", to: "English") { box2.result = $0 }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        let body2 = try? JSONSerialization.jsonObject(with: transport.requests[1].httpBody ?? Data()) as? [String: Any]
+        let prompt2 = (body2?["messages"] as? [[String: Any]])?.first?["content"] as? String ?? ""
+        XCTAssertTrue(prompt2.contains("Translate") && prompt2.contains("into English"))
+    }
+
+    /// Issue #10: the AI pane's mode indicator shows the language pair and
+    /// "optimize" when source == target.
+    @MainActor
+    func testAIPaneModeIndicatorShowsOptimizeForSameLanguage() async throws {
+        let keychain = MockAIKeychain()
+        try keychain.saveAPIKey("sk-test")
+        let pane = makeTestAIPane(keychain: keychain, service: MockAIService())
+        pane.update(sourceText: "Hello world", sourceLanguage: .english, targetLanguage: .german)
+        XCTAssertFalse(pane.isSameLanguage)
+        XCTAssertEqual(pane.modeIndicator, "EN → DE")
+        pane.update(sourceText: "Hello world", sourceLanguage: .english, targetLanguage: .english)
+        XCTAssertTrue(pane.isSameLanguage, "source == target must be detected")
+        XCTAssertEqual(pane.modeIndicator, "EN → EN · optimize", "the header must indicate the optimize mode")
+    }
+
     /// Issue #7: JSON parsing for word mode — a chat-completions response whose
     /// content is a JSON array of alternatives parses into word alternatives.
     func testAIParserParsesWordModeArray() throws {
@@ -3252,8 +3288,8 @@ final class MacOSTranslatorTests: XCTestCase {
     func testBoxesHaveInBoxTitlesAndTopRightCopyButton() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
-        XCTAssertTrue(view.contains("Text(\"Offline translation appears here\")"),
-                      "the empty offline box must show the description placeholder")
+        XCTAssertTrue(view.contains("Text(infoText ?? \"Offline translation appears here\")"),
+                      "the empty offline box must show the description placeholder (or the issue-#10 info text)")
         XCTAssertTrue(view.contains("if output.isEmpty"),
                       "the placeholder must show only while the offline box is empty")
         // In-box titles at the top-left inside the boxes: "Source text" before
@@ -3309,6 +3345,53 @@ final class MacOSTranslatorTests: XCTestCase {
             .components(separatedBy: "TextPane(text: .constant(output)").first ?? ""
         XCTAssertTrue(offlineTitleRow.contains(".padding(.trailing, 8)"),
                       "the offline box's title row must keep 8 pt space to the right inner box frame")
+    }
+
+    // MARK: - Issue #10: same source and target language (source-level guards)
+
+    /// Issue #10 source-level guard: the fallback preference is fully removed —
+    /// not in the Preferences model, not in the Preferences UI (no fallback
+    /// picker, no filtered-out languages for the fixed source), and not in
+    /// the translator view model (no silent target switch anymore).
+    func testFallbackPreferenceIsRemovedSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let prefsFile = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/Preferences.swift"), encoding: .utf8)
+        XCTAssertFalse(prefsFile.contains("fallbackLanguage"), "the fallback preference must be gone from the model")
+        XCTAssertFalse(prefsFile.contains("fallbackLanguageCode"), "the stored fallback key must no longer be read")
+        let prefsView = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertFalse(prefsView.contains("Fallback target language"), "the fallback picker must be gone from Preferences")
+        XCTAssertFalse(prefsView.contains("filter { $0 != preferences.preferredTargetLanguage }"),
+                       "the fixed-source picker must offer ALL languages (it may equal the target)")
+        XCTAssertTrue(prefsView.contains("Picker(\"Fixed source language\", selection: $preferences.fixedSourceLanguage)"),
+                      "the fixed-source picker must still exist")
+        XCTAssertTrue(prefsView.contains(".help(\"May be the same"),
+                      "the fixed-source picker must document that it may equal the target")
+        let viewModel = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorViewModel.swift"), encoding: .utf8)
+        XCTAssertFalse(viewModel.contains("fallbackTarget"), "the silent target switch must be gone from the view model")
+        XCTAssertTrue(viewModel.contains("sameLanguageInfo"), "the same-language info state must exist in the view model")
+        XCTAssertTrue(viewModel.contains("Source and target language are the same"),
+                      "the info message must be the calm \"nothing to translate\" wording")
+    }
+
+    /// Issue #10 source-level guard: the offline pane really renders the
+    /// same-language info state (grey, not error-styled) and the AI pane
+    /// header shows the mode indicator; the prompt builder really has the
+    /// same-language optimize branch.
+    func testSameLanguageInfoStateAndOptimizeModeAreWiredSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("viewModel.sameLanguageInfo"), "the offline box must read the info state")
+        XCTAssertTrue(view.contains("Text(infoText ?? \"Offline translation appears here\")"),
+                      "the offline box must show the info text in place of the placeholder (same grey styling, no red error)")
+        XCTAssertTrue(view.contains("Text(aiPane.modeIndicator)"), "the AI pane header must show the mode indicator")
+        let paneModel = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AIPaneViewModel.swift"), encoding: .utf8)
+        XCTAssertTrue(paneModel.contains("· optimize"), "the mode indicator must mark the optimize mode")
+        XCTAssertTrue(paneModel.contains("var isSameLanguage: Bool"), "the pane view model must detect same-language input")
+        let service = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AITranslationService.swift"), encoding: .utf8)
+        XCTAssertTrue(service.contains("wordModeOptimizePrompt") && service.contains("sentenceModeOptimizePrompt"),
+                      "the prompt builder must have the same-language optimize prompts")
+        XCTAssertTrue(service.contains("if sourceLanguage == targetLanguage"),
+                      "the prompt builder must branch on source == target")
     }
 
 }
