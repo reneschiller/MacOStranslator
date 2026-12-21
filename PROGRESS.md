@@ -22,10 +22,12 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #9 — AI word-alternatives list shows the usage note inline (v1.5.0, build 19)
+## Previous issue: #9 — AI word-alternatives list shows the usage note inline — **ACCEPTED and CLOSED (2026-12-20)**
 
 - Status: implemented and released as **v1.5.0 (build 19)** — MINOR bump per
-  SPEC.md section 16 (enhancement issue).
+  SPEC.md section 16 (enhancement issue). **Accepted by the owner and closed
+  on GitHub** (state: closed/completed, status: Done, with an acceptance
+  comment). Next task: the highest-priority open issue chosen by the owner.
 - What changed (plain language): in the AI pane's word mode (when the source
   text is 1–2 words), each alternative used to show the number and the
   translation on one line and the usage note ("general", "formal", …) on a
