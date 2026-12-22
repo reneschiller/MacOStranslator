@@ -1952,14 +1952,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.6.1) and
-        // CURRENT_PROJECT_VERSION (21) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.6.1 and CFBundleVersion = 21.
+        // The test target is built with the same MARKETING_VERSION (1.6.2) and
+        // CURRENT_PROJECT_VERSION (22) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.6.2 and CFBundleVersion = 22.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.6.1")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "21")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.6.1 (build 21)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.6.1 (build 21)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.6.2")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "22")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.6.2 (build 22)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.6.2 (build 22)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -2962,6 +2962,125 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertThrowsError(try AITranslationParser.parseResponse(data: Data("garbage".utf8), mode: .sentence)) { error in
             XCTAssertEqual(error as? AITranslationError, .unparseableResponse)
         }
+    }
+
+    // MARK: - Issue #12: tolerant word-mode parsing + strict-JSON request
+
+    /// Issue #12: word-mode answers where the model wrapped the alternatives
+    /// array in an object under a common key parse correctly (also behind a
+    /// markdown code fence); a single alternative wrapped in a bare object works too.
+    func testAIParserWordModeToleratesArrayWrappedInObject() throws {
+        let expected: AITranslationResult = .wordAlternatives([
+            AIWordAlternative(translation: "why", usage: "neutral"),
+            AIWordAlternative(translation: "how come", usage: "informal"),
+        ])
+        for key in ["alternatives", "translations", "options", "words", "results"] {
+            let content = "{\"\(key)\": [{\"translation\": \"why\", \"usage\": \"neutral\"}, {\"translation\": \"how come\", \"usage\": \"informal\"}]}"
+            XCTAssertEqual(try AITranslationParser.parseContent(content, mode: .word), expected,
+                           "array wrapped under \"\(key)\" must parse")
+        }
+        let fenced = "```json\n{\"alternatives\": [{\"translation\": \"why\", \"usage\": \"neutral\"}, {\"translation\": \"how come\", \"usage\": \"informal\"}]}\n```"
+        XCTAssertEqual(try AITranslationParser.parseContent(fenced, mode: .word), expected,
+                       "a fenced object wrapping the array must parse")
+        XCTAssertEqual(try AITranslationParser.parseContent(#"{"translation": "why", "usage": "neutral"}"#, mode: .word),
+                       .wordAlternatives([AIWordAlternative(translation: "why", usage: "neutral")]),
+                       "a single alternative wrapped in a bare object must parse")
+    }
+
+    /// Issue #12: entries may carry the wording under "word"/"text"/"alternative"
+    /// and the usage note under "note"/"context"/"nuance" (keys case-insensitive);
+    /// invalid entries are skipped, not fatal.
+    func testAIParserWordModeToleratesAlternateKeyNamesAndSkipsInvalidEntries() throws {
+        let content = #"[{"word": "why", "note": "neutral"}, {"text": "how come", "context": "informal"}, {"alternative": "what for", "nuance": "curious"}, {"usage": "no wording"}, {"translation": "   "}, 42, "nope"]"#
+        XCTAssertEqual(try AITranslationParser.parseContent(content, mode: .word),
+                       .wordAlternatives([
+                           AIWordAlternative(translation: "why", usage: "neutral"),
+                           AIWordAlternative(translation: "how come", usage: "informal"),
+                           AIWordAlternative(translation: "what for", usage: "curious"),
+                       ]),
+                       "alternate key names must work and invalid entries must be skipped")
+        XCTAssertEqual(try AITranslationParser.parseContent(#"{"Alternatives": [{"Translation": "why", "Usage": "neutral"}]}"#, mode: .word),
+                       .wordAlternatives([AIWordAlternative(translation: "why", usage: "neutral")]),
+                       "key matching must be case-insensitive")
+    }
+
+    /// Issue #12: truly unusable word-mode answers still map to the existing
+    /// red "could not be understood" error — wrapped but empty, object without
+    /// an array, or plain garbage — and never crash.
+    func testAIParserWordModeStillRejectsUnusableAnswers() {
+        for bad in [#"{"alternatives": []}"#, #"{"alternatives": [{"usage": "no wording"}, 7]}"#, #"{"something": 1}"#, "[]", "42", #""just a string""#, "not json"] {
+            XCTAssertThrowsError(try AITranslationParser.parseContent(bad, mode: .word)) { error in
+                XCTAssertEqual(error as? AITranslationError, .unparseableResponse, "\(bad) must map to the generic unparseable error")
+            }
+        }
+    }
+
+    /// Issue #12: sentence mode keeps its {"casual", "professional"} contract
+    /// (only light key-case tolerance added) and still rejects anything else.
+    func testAIParserSentenceModeKeepsContractWithLightTolerance() throws {
+        XCTAssertEqual(try AITranslationParser.parseContent(#"{"Casual": "hey", "Professional": "hello"}"#, mode: .sentence),
+                       .sentence(casual: "hey", professional: "hello"))
+        for bad in [#"{"casual": "only one field"}"#, #"["an","array"]"#, #"{"alternatives": []}"#] {
+            XCTAssertThrowsError(try AITranslationParser.parseContent(bad, mode: .sentence)) { error in
+                XCTAssertEqual(error as? AITranslationError, .unparseableResponse, "the sentence-mode contract must not change")
+            }
+        }
+    }
+
+    /// Issue #12: a messy word-mode answer parses end-to-end through the real
+    /// service (mock transport), so the pane shows alternatives, not the red error.
+    func testAIWordModeWrappedAnswerParsesThroughTheService() async {
+        let keychain = MockAIKeychain()
+        try? keychain.saveAPIKey("test-key-123")
+        let transport = MockAITransport()
+        let service = URLSessionAITranslationService(baseURL: URL(string: "https://api.mistral.ai/v1")!,
+                                                     model: "mistral-small", keyStore: keychain, transport: transport)
+        let box = ResultBox()
+        service.translate(text: "warum", from: "German", to: "English") { box.result = $0 }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(transport.requests.count, 1)
+        transport.respondLast(data: chatResponseData(content: #"{"alternatives": [{"translation": "why", "usage": "neutral"}, {"word": "how come", "note": "informal"}]}"#),
+                              response: httpResponse(status: 200), error: nil)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(box.result, .success(.wordAlternatives([
+            AIWordAlternative(translation: "why", usage: "neutral"),
+            AIWordAlternative(translation: "how come", usage: "informal"),
+        ])))
+    }
+
+    /// Issue #12: the chat-completions request body asks the provider for strict
+    /// JSON via response_format {"type": "json_object"}.
+    func testAIRequestBodyAsksForStrictJSON() async {
+        let keychain = MockAIKeychain()
+        try? keychain.saveAPIKey("test-key-123")
+        let transport = MockAITransport()
+        let service = URLSessionAITranslationService(baseURL: URL(string: "https://api.mistral.ai/v1")!,
+                                                     model: "mistral-small", keyStore: keychain, transport: transport)
+        service.translate(text: "warum", from: "German", to: "English") { _ in }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(transport.requests.count, 1)
+        let body = try? JSONSerialization.jsonObject(with: transport.requests[0].httpBody ?? Data()) as? [String: Any]
+        let responseFormat = body?["response_format"] as? [String: Any]
+        XCTAssertEqual(responseFormat?["type"] as? String, "json_object",
+                       "the request must ask the provider for strict JSON")
+    }
+
+    /// Issue #12 source-level guard: the service really requests strict JSON and
+    /// the parser really is tolerant (container keys + alternate entry keys),
+    /// while request/response bodies (user text) are still never logged.
+    func testAIWordModeToleranceAndStrictJSONAreWiredSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let service = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/AITranslationService.swift"), encoding: .utf8)
+        XCTAssertTrue(service.contains("\"response_format\": [\"type\": \"json_object\"]"),
+                      "the request body must include response_format json_object")
+        XCTAssertTrue(service.contains("wordArrayContainerKeys") && service.contains("\"alternatives\""),
+                      "the parser must look for the array under common container keys")
+        XCTAssertTrue(service.contains("wordTranslationKeys") && service.contains("\"alternative\""),
+                      "the parser must accept alternate wording keys")
+        XCTAssertTrue(service.contains("wordUsageKeys") && service.contains("\"nuance\""),
+                      "the parser must accept alternate usage-note keys")
+        XCTAssertFalse(service.contains("print(") || service.contains("NSLog("),
+                       "request/response bodies (they contain user text) must never be logged")
     }
 
     /// Issue #7: error mapping — 401/403 -> invalid API key, no connection ->

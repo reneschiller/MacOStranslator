@@ -22,7 +22,85 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #11 — Bug: changing the target language does not re-translate the current source text — **IMPLEMENTED, released as v1.6.1 (build 21), pending owner acceptance**
+## Current issue: #12 — Bug: a single word in the source box shows a red AI error instead of word alternatives (model answer not understood) — **IMPLEMENTED, released as v1.6.2 (build 22), pending owner acceptance**
+
+- Status: implemented and released as **v1.6.2 (build 22)** — PATCH bump per
+  SPEC.md section 16 (bug issue; issue #11 was already released separately as
+  v1.6.1, build 21). Awaiting the owner's manual acceptance checklist on
+  issue #12 (then close the issue on GitHub).
+- What changed (plain language): previously, typing a single word (e.g.
+  "warum" with target English) could show the red error **"The AI provider
+  returned an answer that could not be understood. Please try again."** in the
+  AI pane even though the provider had answered — smaller models often wrap
+  the requested list of alternatives in an extra object (e.g.
+  `{"alternatives": [...]}`) or use different key names, and the app accepted
+  only one exact shape. Now the app understands all these variations: the
+  alternatives list may be a bare array or wrapped in an object under a common
+  key ("alternatives", "translations", "options", "words", "results", …),
+  each entry's wording may be under "translation", "word", "text", or
+  "alternative", and the usage note under "usage", "note", "context", or
+  "nuance"; unusable entries are skipped, and only an answer with no usable
+  alternative at all still shows the red error. The request now also asks the
+  provider for strict JSON (`response_format: {"type": "json_object"}`,
+  supported by Mistral, OpenAI, and OpenRouter). Sentence mode is unchanged
+  (still the casual/professional pair — the {casual, professional} JSON
+  contract is untouched), same-language word mode (issue #10 synonyms)
+  benefits automatically, markdown code fences are still stripped, request and
+  response bodies (they contain user text) are still never logged, and a
+  garbled answer still never crashes. The issue-#11 behavior (target-language
+  change re-translates) is untouched.
+- Code: `AITranslationService.swift` — `AITranslationParser` word mode now goes
+  through a tolerant `wordAlternatives(inJSONText:)` helper (bare array, array
+  wrapped in an object under common container keys, or a single entry object;
+  case-insensitive key matching; alternate wording/usage keys; invalid entries
+  skipped; fail only when nothing usable remains); sentence mode keeps the
+  {casual, professional} contract with only case-insensitive key lookup;
+  `URLSessionAITranslationService` adds `"response_format": ["type":
+  "json_object"]` to the chat-completions request body. `project.pbxproj`:
+  MARKETING_VERSION 1.6.1 → 1.6.2, CURRENT_PROJECT_VERSION 21 → 22 (all four
+  configurations).
+- Tests: new issue-#12 section in `MacOSTranslatorTests.swift` — array wrapped
+  under each common container key (+ fenced, + single-entry object), alternate
+  entry keys with invalid entries skipped, case-insensitive keys, still-
+  rejected garbage (wrapped-but-empty, object without array, non-JSON), the
+  unchanged sentence-mode contract, an end-to-end wrapped word-mode answer
+  through the real service (mock transport), `response_format` json_object in
+  the request body, and a source-level guard (strict JSON requested, tolerant
+  parser wired, bodies never logged). Bundle-version test expects 1.6.2 /
+  build 22.
+- Verification: `xcodebuild build` and `build-for-testing` (Release) pass —
+  BUILD SUCCEEDED; built app's Info.plist carries 1.6.2 / 22. Full suite via
+  `xcrun xctest` on the Release test bundle: **221 tests, only the known
+  pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey` failure**
+  (reads the real login Keychain; green on the clean CI runner — the Actions
+  workflow is authoritative). `appcast.xml` refreshed for 1.6.2 (build 22),
+  EdDSA signature produced with `sign_update --ed-key-file` and verified with
+  `sign_update --verify` (a bogus signature fails verification, the real one
+  passes).
+- Release: GitHub Release **v1.6.2** with assets `MacOSTranslator-v1.6.2.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`, with
+  plain-language notes; `CHANGELOG.md` 1.6.2 entry added; SPEC.md section 4
+  updated. Actions workflow green on the push.
+- Owner should check next (using the `v1.6.2` release asset
+  `MacOSTranslator-v1.6.2.zip`, with an AI provider configured in
+  Preferences → AI translation and the AI pane visible):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Type a single word (e.g. "warum", target English) → the AI pane shows the
+     **alternative translations with usage notes** (e.g. "why" — neutral,
+     "how come" — informal), **no red error**.
+  3. Type a 1–2 word phrase → same behavior.
+  4. Type a sentence → the stacked **Casual** / **Professional** sections are
+     unchanged.
+  5. Set source and target to the same language and type a single word →
+     synonyms with usage notes still show (issue #10), header reads
+     "EN → EN · optimize".
+  6. Menu bar bottom line and window title read **"MacOSTranslator 1.6.2
+     (build 22)"**.
+  7. On GitHub: release **`v1.6.2`** exists with the zip and `appcast.xml`
+     assets (announcing build 22 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.6.2 entry.
+
+## Previous issue: #11 — Bug: changing the target language does not re-translate the current source text — **IMPLEMENTED, released as v1.6.1 (build 21), pending owner acceptance**
 
 - Status: implemented and released as **v1.6.1 (build 21)** — PATCH bump per
   SPEC.md section 16 (bug issue). Awaiting the owner's manual acceptance

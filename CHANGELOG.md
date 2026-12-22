@@ -5,6 +5,31 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.6.2] — 2026-12-22
+
+### Fixed
+- **A single word in the source box now shows AI word alternatives instead of a
+  red error (issue #12, bug, PATCH bump):** previously, typing one word (e.g.
+  "warum" with target English) could make the AI pane show the red error
+  "The AI provider returned an answer that could not be understood. Please try
+  again." even though the AI provider had answered fine — smaller models often
+  wrap the requested list of alternatives in an extra object (e.g.
+  `{"alternatives": [...]}`) or use slightly different key names, and the app
+  only accepted one exact shape. Now the app understands all these variations:
+  the alternatives list may be a bare array or wrapped in an object under a
+  common key ("alternatives", "translations", "options", "words", "results",
+  …), each entry's wording may be under "translation", "word", "text", or
+  "alternative", and the usage note under "usage", "note", "context", or
+  "nuance"; unusable entries are skipped, and only an answer with no usable
+  alternative at all still shows the red error. In addition, the request now
+  asks the provider for strict JSON (`response_format: {"type": "json_object"}`,
+  supported by Mistral, OpenAI, and OpenRouter). Sentence mode is unchanged
+  (still the casual/professional pair), and same-language word mode from 1.6.0
+  (synonyms with usage notes) benefits automatically. Markdown code fences
+  around the answer are still stripped, nothing is ever logged, and the app
+  never crashes on a garbled answer. Released as 1.6.2 (build 22) with a
+  refreshed signed `appcast.xml` and release zip.
+
 ## [1.6.1] — 2026-12-22
 
 ### Fixed

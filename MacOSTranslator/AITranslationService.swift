@@ -192,25 +192,82 @@ enum AITranslationParser {
         let data = Data(text.utf8)
         switch mode {
         case .word:
-            guard let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+            // Issue #12: tolerant word-mode parsing — models often wrap the
+            // alternatives array in an object or use different key names, so
+            // accept a bare array OR an object containing the array under a
+            // common key, and read the wording/usage under several key names.
+            // Invalid entries are skipped; only an answer with no usable
+            // alternative at all is unparseable.
+            guard let alternatives = wordAlternatives(inJSONText: text), !alternatives.isEmpty else {
                 throw AITranslationError.unparseableResponse
             }
-            let alternatives = array.compactMap { entry -> AIWordAlternative? in
-                guard let translation = entry["translation"] as? String,
-                      !translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                let usage = (entry["usage"] as? String) ?? ""
-                return AIWordAlternative(translation: translation, usage: usage)
-            }
-            guard !alternatives.isEmpty else { throw AITranslationError.unparseableResponse }
             return .wordAlternatives(alternatives)
         case .sentence:
+            // The JSON contract stays {"casual", "professional"}; issue #12
+            // only adds light tolerance for the key spelling/case.
             guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let casual = object["casual"] as? String,
-                  let professional = object["professional"] as? String else {
+                  let casual = stringValue(of: object, forKeys: ["casual"]),
+                  let professional = stringValue(of: object, forKeys: ["professional"]) else {
                 throw AITranslationError.unparseableResponse
             }
             return .sentence(casual: casual, professional: professional)
         }
+    }
+
+    // MARK: Issue #12: tolerant word-mode extraction (pure)
+
+    /// Keys under which models commonly wrap the alternatives array when they
+    /// answer with an object instead of a bare top-level array.
+    private static let wordArrayContainerKeys = ["alternatives", "translations", "options", "words", "results", "items", "entries", "data"]
+    /// Keys an entry may carry the wording under, and the usage note under.
+    private static let wordTranslationKeys = ["translation", "word", "text", "alternative"]
+    private static let wordUsageKeys = ["usage", "note", "context", "nuance"]
+
+    /// Extracts the word alternatives from a model answer's JSON text. Accepts
+    /// a top-level array of entries, an object wrapping such an array under a
+    /// common key, or an object that is itself a single entry. Returns nil when
+    /// nothing usable is found.
+    private static func wordAlternatives(inJSONText text: String) -> [AIWordAlternative]? {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return nil }
+        let entries: [[String: Any]]
+        if let array = json as? [Any] {
+            entries = array.compactMap { $0 as? [String: Any] }
+        } else if let object = json as? [String: Any] {
+            let lowercased = lowercasedKeys(of: object)
+            if let wrapped = wordArrayContainerKeys.compactMap({ (lowercased[$0] as? [Any])?.compactMap({ $0 as? [String: Any] }) }).first {
+                entries = wrapped
+            } else if let single = alternative(fromLowercasedObject: lowercased) {
+                // A single alternative wrapped in an object: {"translation": "...", ...}
+                return [single]
+            } else {
+                return nil
+            }
+        } else {
+            return nil
+        }
+        return entries.compactMap { alternative(fromLowercasedObject: lowercasedKeys(of: $0)) }
+    }
+
+    /// Returns the object with all keys lowercased (tolerant key matching).
+    private static func lowercasedKeys(of object: [String: Any]) -> [String: Any] {
+        object.reduce(into: [String: Any]()) { $0[$1.key.lowercased()] = $1.value }
+    }
+
+    /// Reads one entry (a [String: Any] with lowercased keys) into an
+    /// alternative: the wording under "translation"/"word"/"text"/"alternative",
+    /// the usage note under "usage"/"note"/"context"/"nuance". Nil when the
+    /// entry has no non-empty wording.
+    private static func alternative(fromLowercasedObject object: [String: Any]) -> AIWordAlternative? {
+        guard let translation = wordTranslationKeys.compactMap({ object[$0] as? String })
+            .first(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else { return nil }
+        let usage = wordUsageKeys.compactMap({ object[$0] as? String }).first ?? ""
+        return AIWordAlternative(translation: translation, usage: usage)
+    }
+
+    /// Case-insensitive string lookup in an object.
+    private static func stringValue(of object: [String: Any], forKeys keys: [String]) -> String? {
+        let lowercased = lowercasedKeys(of: object)
+        return keys.compactMap { lowercased[$0] as? String }.first
     }
 }
 
@@ -354,6 +411,10 @@ final class URLSessionAITranslationService: AITranslationServing, @unchecked Sen
                 ["role": "user", "content": text],
             ],
             "temperature": 0.3,
+            // Issue #12: ask the provider for strict JSON (OpenAI-compatible;
+            // Mistral, OpenAI and OpenRouter support it). The parser still
+            // tolerates whatever shape the model actually returns.
+            "response_format": ["type": "json_object"],
         ]) else {
             DispatchQueue.main.async { completion(.failure(.requestFailed)) }
             return
