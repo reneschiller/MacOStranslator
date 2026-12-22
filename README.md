@@ -77,9 +77,11 @@ available — you install it with one click:
 - A two-pane translator window: type or paste text on the left, the
   translation appears on the right. Source and target languages are chosen
   from dropdowns; a ⇄ button swaps them; the source language is detected
-  automatically. Source and target may also be set to the **same language**
-  (from 1.6.0): the offline pane then calmly says there is nothing to
-  translate, and the AI pane polishes your text in that language instead.
+  automatically. Changing the target language dropdown re-translates the
+  current text immediately into the new language (from 1.6.1). Source and
+  target may also be set to the **same language** (from 1.6.0): the offline
+  pane then calmly says there is nothing to translate, and the AI pane
+  polishes your text in that language instead.
 - A global shortcut: select text in **any** app and press **Cmd+C twice
   quickly** (like DeepL). The translator opens with the text already
   translated into your preferred target language, ready to paste with Cmd+V.

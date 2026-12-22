@@ -253,13 +253,17 @@ final class MacOSTranslatorTests: XCTestCase {
         let mock = MockTranslationService()
         mock.result = "Hallo Welt"
         mock.detected = .english
-        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences())
+        // Long debounce so no debounced auto-translate interferes with the counts.
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
         viewModel.targetLanguage = .english
         viewModel.sourceText = "Hello world"
         await viewModel.translateNow()
         XCTAssertTrue(viewModel.sameLanguageInfo)
-        viewModel.targetLanguage = .german // different language again
-        await viewModel.translateNow()
+        viewModel.targetLanguage = .german // different language again — re-translates immediately (issue #11)
+        let deadline = Date().addingTimeInterval(2.0)
+        while mock.calls.count < 1 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
         XCTAssertFalse(viewModel.sameLanguageInfo, "The info state must clear once the languages differ")
         XCTAssertEqual(viewModel.translation, "Hallo Welt")
         XCTAssertEqual(mock.calls.count, 1)
@@ -329,6 +333,208 @@ final class MacOSTranslatorTests: XCTestCase {
         XCTAssertTrue(viewModel.sameLanguageInfo, "Auto-translate with source == target must show the info state")
         XCTAssertEqual(viewModel.targetLanguage, .german, "The target must not switch silently anymore")
         XCTAssertEqual(mock.calls.count, 0, "No engine call for same-language input")
+    }
+
+    // MARK: - Issue #11: changing the target language re-translates the current source
+
+    @MainActor
+    func testChangingTargetLanguageRetranslatesSourceWithTheNewTarget() async {
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german // German source, default English target: a real translation
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow()
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].target, .english)
+
+        mock.result = "Bonjour le monde"
+        let french = SupportedLanguage(code: "fr", name: "French")
+        viewModel.targetLanguage = french // must re-translate the current source immediately
+        let deadline = Date().addingTimeInterval(2.0)
+        while mock.calls.count < 2 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(mock.calls.count, 2, "Changing the target language must re-translate the current source immediately")
+        XCTAssertEqual(mock.calls[1].target, french, "The service must be called with the NEW target language")
+        XCTAssertEqual(mock.calls[1].text, "Hallo Welt", "The current source text is the one being re-translated")
+        XCTAssertEqual(viewModel.translation, "Bonjour le monde")
+        XCTAssertFalse(viewModel.sameLanguageInfo)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testChangingTargetLanguageWithEmptySourceDoesNothing() async {
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = .german // empty source box
+        viewModel.targetLanguage = SupportedLanguage(code: "fr", name: "French")
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(mock.calls.count, 0, "An empty source box must not trigger a translation (issue #1 behavior unchanged)")
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertFalse(viewModel.sameLanguageInfo)
+        XCTAssertNil(viewModel.errorMessage)
+    }
+
+    @MainActor
+    func testChangingTargetLanguageCancelsPendingDebouncedAutoTranslate() async {
+        let mock = MockTranslationService()
+        mock.result = "Bonjour le monde"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 0.3))
+        viewModel.sourceText = "Hello world" // schedules a debounced auto-translate (0.3 s)
+        viewModel.targetLanguage = SupportedLanguage(code: "fr", name: "French") // cancels it and translates now
+        let deadline = Date().addingTimeInterval(1.0)
+        while mock.calls.count < 1 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 500_000_000) // longer than the debounce: the pending one must not fire
+        XCTAssertEqual(mock.calls.count, 1, "Only the immediate re-translation may run; the pending debounced one was cancelled")
+        XCTAssertEqual(mock.calls[0].target.code, "fr")
+    }
+
+    @MainActor
+    func testChangingTargetLanguageTwiceQuicklyReflectsTheLastLanguage() async {
+        let mock = MockTranslationService()
+        mock.result = "translated"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(mock.calls.count, 1)
+
+        let french = SupportedLanguage(code: "fr", name: "French")
+        let spanish = SupportedLanguage(code: "es", name: "Spanish")
+        viewModel.targetLanguage = french
+        viewModel.targetLanguage = spanish // two quick changes
+        let deadline = Date().addingTimeInterval(2.0)
+        while mock.calls.last?.target != spanish && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(mock.calls.last?.target, spanish, "The result must reflect the LAST selected target language")
+        XCTAssertFalse(mock.calls.dropFirst().contains { $0.target == .german },
+                       "No re-translation may use the old target after the change")
+    }
+
+    @MainActor
+    func testChangingTargetLanguageToSameAsDetectedSourceShowsInfoStateWithoutEngineCall() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(mock.calls.count, 1)
+
+        viewModel.targetLanguage = .english // new target == detected source (issue #10 composition)
+        let deadline = Date().addingTimeInterval(2.0)
+        while !viewModel.sameLanguageInfo && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(viewModel.sameLanguageInfo, "Target == resolved source must show the issue-#10 info state")
+        XCTAssertEqual(viewModel.translation, "")
+        XCTAssertEqual(mock.calls.count, 1, "No engine call for the same-language target change")
+        XCTAssertNil(viewModel.errorMessage, "The info state is not an error")
+        XCTAssertNil(viewModel.errorState)
+    }
+
+    @MainActor
+    func testChangingTargetLanguageToSameAsFixedSourceShowsInfoStateWithoutEngineCall() async {
+        let mock = MockTranslationService()
+        mock.result = "Bonjour"
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.sourceLanguage = .german
+        viewModel.targetLanguage = .english
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow()
+        XCTAssertEqual(mock.calls.count, 1)
+
+        viewModel.targetLanguage = .german // new target == fixed source
+        let deadline = Date().addingTimeInterval(2.0)
+        while !viewModel.sameLanguageInfo && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(viewModel.sameLanguageInfo, "Target == fixed source must show the issue-#10 info state")
+        XCTAssertEqual(mock.calls.count, 1, "No engine call for the same-language target change")
+    }
+
+    @MainActor
+    func testSameLanguageInfoStateClearsWhenTargetChangesToADifferentLanguage() async {
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = .english // same as detected source: info state
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertTrue(viewModel.sameLanguageInfo)
+        XCTAssertEqual(mock.calls.count, 0)
+
+        viewModel.targetLanguage = .german // different again — re-translates immediately (issue #11)
+        let deadline = Date().addingTimeInterval(2.0)
+        while mock.calls.count < 1 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertFalse(viewModel.sameLanguageInfo)
+        XCTAssertEqual(viewModel.translation, "Hallo Welt")
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].target, .german)
+    }
+
+    @MainActor
+    func testChangingPreferredTargetInPreferencesRetranslatesTheOpenWindow() async {
+        let prefs = makeTestPreferences()
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        mock.detected = .german // German source with the default English target: a real translation
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow()
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].target, .english)
+
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "fr", name: "French") // Preferences change while the window is open
+        let deadline = Date().addingTimeInterval(2.0)
+        while mock.calls.count < 2 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(viewModel.targetLanguage.code, "fr", "The open window must follow the new preferred target")
+        XCTAssertEqual(mock.calls.count, 2, "The open window must re-translate on a Preferences target change")
+        XCTAssertEqual(mock.calls[1].target.code, "fr", "The service must be called with the NEW preferred target")
+    }
+
+    @MainActor
+    func testSwapStillTranslatesExactlyOncePerSwap() async {
+        // Issue #11: the swap button's own flow must not be doubled by the
+        // target-change re-translation.
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        mock.detected = .english
+        let viewModel = TranslatorViewModel(service: mock, preferences: makeTestPreferences(), debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = .german
+        viewModel.sourceText = "Hello world"
+        await viewModel.translateNow()
+        XCTAssertEqual(mock.calls.count, 1)
+        await viewModel.swapLanguages()
+        XCTAssertEqual(mock.calls.count, 2, "A swap performs exactly one re-translation (its own)")
+        XCTAssertEqual(mock.calls[1].source, .german)
+        XCTAssertEqual(mock.calls[1].target, .english)
+    }
+
+    func testTargetLanguageChangeRetranslationIsWiredSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let model = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorViewModel.swift"), encoding: .utf8)
+        XCTAssertTrue(model.contains("@Published var targetLanguage: SupportedLanguage {"),
+                      "the target language property must exist")
+        XCTAssertTrue(model.contains("didSet {"), "the target language must observe changes (issue #11)")
+        XCTAssertTrue(model.contains("guard !suppressTargetChangeTranslation, !sourceText.isEmpty else { return }"),
+                      "the re-translation must skip an empty source (issue #1) and internal language changes (swap/trigger/history)")
+        XCTAssertTrue(model.contains("debouncer.cancel()"),
+                      "a pending debounced auto-translate must be cancelled before the immediate re-translation")
+        XCTAssertTrue(model.contains("Task { await translateNow() }"),
+                      "the re-translation must run immediately through translateNow() (which handles the issue-#10 info state)")
     }
 
     // MARK: - M2: auto-translate debounce timing
@@ -1494,9 +1700,11 @@ final class MacOSTranslatorTests: XCTestCase {
         let entry = history.entries[0]
         XCTAssertEqual(entry.targetLanguageCode, "en")
 
-        // Change the window, then restore the history entry.
-        viewModel.sourceText = "Something else"
+        // Change the window, then restore the history entry. The target change
+        // happens while the source is empty, so it must not re-translate (issue #11).
+        viewModel.sourceText = ""
         viewModel.targetLanguage = .german
+        viewModel.sourceText = "Something else"
         await viewModel.restoreFromHistory(entry)
         XCTAssertEqual(viewModel.sourceText, "Hallo Welt", "Restoring must put the entry's text into the source box")
         XCTAssertEqual(viewModel.targetLanguage, .english, "Restoring must restore the entry's target language")
@@ -1744,14 +1952,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.6.0) and
-        // CURRENT_PROJECT_VERSION (20) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.6.0 and CFBundleVersion = 20.
+        // The test target is built with the same MARKETING_VERSION (1.6.1) and
+        // CURRENT_PROJECT_VERSION (21) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.6.1 and CFBundleVersion = 21.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.6.0")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "20")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.6.0 (build 20)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.6.0 (build 20)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.6.1")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "21")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.6.1 (build 21)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.6.1 (build 21)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)

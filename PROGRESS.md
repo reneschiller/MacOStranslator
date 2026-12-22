@@ -22,6 +22,92 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
+## Current issue: #11 — Bug: changing the target language does not re-translate the current source text — **IMPLEMENTED, released as v1.6.1 (build 21), pending owner acceptance**
+
+- Status: implemented and released as **v1.6.1 (build 21)** — PATCH bump per
+  SPEC.md section 16 (bug issue). Awaiting the owner's manual acceptance
+  checklist on issue #11 (then close the issue on GitHub).
+- What changed (plain language): previously, changing the "Target language"
+  dropdown kept the old translation on screen until you typed again, pressed
+  Translate, or used the swap button. Now the text in the source box is
+  translated again **immediately** into the newly selected target language —
+  whenever the target changes in the window dropdown, and also when the
+  preferred target language is changed in Preferences while the window is
+  open. Any pending automatic (debounced) translation is cancelled first, so
+  changing the target twice quickly always ends up in the **last** selected
+  language. If the source box is empty, changing the target does nothing
+  (issue #1 behavior unchanged). If the new target equals the source
+  language (fixed or auto-detected), the calm grey info text from issue #10
+  ("Source and target language are the same — nothing to translate offline.")
+  is shown instead of translating — no engine call, no history entry. The
+  AI pane keeps refreshing on target-language change exactly as before, and
+  the swap button, Translate button, and auto-translate while typing are
+  unchanged.
+- Code: `TranslatorViewModel.swift` — `targetLanguage` gained a `didSet` that,
+  for a non-empty source, cancels the pending debounced auto-translate and
+  re-runs `translateNow()` immediately (which already handles the issue-#10
+  same-language info state, so the two compose); a new
+  `suppressTargetChangeTranslation` flag keeps the internal flows that assign
+  the target themselves (`applyTriggeredText`, `swapLanguages`,
+  `restoreFromHistory`) from triggering a second translation. The
+  Preferences → window sink needs no change: it assigns `targetLanguage`, so
+  the new behavior applies there automatically. `project.pbxproj`:
+  MARKETING_VERSION 1.6.0 → 1.6.1, CURRENT_PROJECT_VERSION 20 → 21 (all four
+  configurations).
+- Tests: new issue-#11 section in `MacOSTranslatorTests.swift` — re-translate
+  with the NEW target on target change, empty source → no call, pending
+  debounced auto-translate cancelled, two quick changes → last language
+  wins, target == detected source and target == fixed source → info state
+  with no engine call, info state clears when the target changes to a
+  different language again, Preferences preferred-target change
+  re-translates the open window, swap still translates exactly once, and a
+  source-level guard that the `didSet` wiring (guard, `debouncer.cancel()`,
+  `translateNow()`) is in place. Two existing tests updated for the new
+  behavior (`testSameLanguageInfoStateClearsWhenLanguagesDifferAgain` now
+  awaits the automatic re-translation; the history-restore test changes the
+  target while the source is empty). Bundle-version test expects
+  1.6.1 / build 21.
+- Verification: `xcodebuild build` and `build-for-testing` (Release) pass —
+  BUILD SUCCEEDED; built app's Info.plist carries 1.6.1 / 21. Full suite via
+  `xcrun xctest` on the Release test bundle: **214 tests, only the known
+  pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey` failure**
+  (reads the real login Keychain; green on the clean CI runner — the Actions
+  workflow is authoritative). `appcast.xml` refreshed for 1.6.1 (build 21),
+  EdDSA signature produced with `sign_update --ed-key-file` and verified with
+  `sign_update --verify` (a bogus signature fails verification, the real one
+  passes).
+- Release: GitHub Release **v1.6.1** with assets `MacOSTranslator-v1.6.1.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`, with
+  plain-language notes; `CHANGELOG.md` 1.6.1 entry added; SPEC.md sections 3/4
+  and README.md updated. Actions workflow green on the push.
+- Owner should check next (using the `v1.6.1` release asset
+  `MacOSTranslator-v1.6.1.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Type text in the source box, wait for the translation, then change the
+     **Target language** dropdown → the offline translation updates
+     **immediately** to the new target language.
+  3. Change the target language with an **empty** source box → nothing
+     happens, no error.
+  4. Change the target language **twice quickly** → the result reflects the
+     last selected language.
+  5. Set the target equal to the source language (e.g. English → English)
+     → the calm grey **"Source and target language are the same — nothing
+     to translate offline."** info text appears (no red error, no history
+     entry); changing the target to a different language again translates
+     normally.
+  6. With an AI key configured, the AI pane still refreshes on
+     target-language change.
+  7. The ⇄ swap, the Translate button, and auto-translate while typing behave
+     exactly as before.
+  8. Change the preferred target language in Preferences while the window is
+     open with text in the source box → the open window re-translates into
+     the new preferred target immediately.
+  9. Menu bar bottom line and window title read **"MacOSTranslator 1.6.1
+     (build 21)"**.
+  10. On GitHub: release **`v1.6.1`** exists with the zip and `appcast.xml`
+     assets (announcing build 21 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.6.1 entry.
+
 ## Previous issue: #10 — same source and target language allowed (offline pane shows "nothing to translate", AI pane optimizes) — **ACCEPTED and CLOSED (2026-12-21)**
 
 - Status: implemented and released as **v1.6.0 (build 20)** — MINOR bump per

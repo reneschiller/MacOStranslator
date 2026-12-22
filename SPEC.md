@@ -53,7 +53,7 @@ Notes:
 1. User opens the app from the menu bar (or clicks its window).
 2. Types or pastes text into the source box.
 3. Source language is auto-detected (or set manually via dropdown).
-4. App translates into the selected target language as the user types (debounced, ~0.5s after typing stops) or on Enter.
+4. App translates into the selected target language as the user types (debounced, ~0.5s after typing stops) or on Enter — and immediately when the target language changes (issue #11).
 5. User copies the result or it is preselected for immediate Cmd+V.
 
 ## 4. UI Specification
@@ -119,6 +119,16 @@ Layout modeled on DeepL / Google Translate:
   empty box shows a calm grey info text — "Source and target language are the
   same — nothing to translate offline." (info, not an error, no red styling).
   The target language is never switched silently anymore.
+  Issue #11: changing the target language (the window dropdown, or the
+  preferred target language in Preferences while the window is open)
+  re-translates the current source text immediately into the newly selected
+  language — any pending debounced auto-translate is cancelled first, so
+  quick successive changes end up in the last selected language. With an
+  empty source box, changing the target does nothing (issue #1 behavior).
+  If the new target equals the resolved source language, the issue-#10 info
+  text is shown instead of translating (no engine call, no history entry).
+  The swap button, Translate button, and auto-translate while typing are
+  unchanged.
 - Window: compact (~700×360 pt), always-on-top option, remembers position.
   Source and target language may be set to the SAME language in the dropdowns
   (issue #10); swapping two identical languages is a no-op.

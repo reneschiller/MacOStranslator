@@ -5,6 +5,26 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.6.1] — 2026-12-22
+
+### Fixed
+- **Changing the target language now re-translates the current source text
+  (issue #11, bug, PATCH bump):** previously the offline (Apple) pane kept
+  showing the old translation in the old target language until you typed
+  again, pressed Translate, or used the swap button. Now, whenever the
+  target language changes — in the window's dropdown or via the preferred
+  target language in Preferences while the window is open — the text in the
+  source box is translated again immediately into the newly selected
+  language (any pending automatic translation is cancelled first, so quick
+  changes always end up in the last selected language). With an empty
+  source box nothing happens, and when the new target equals the source
+  language the calm grey "nothing to translate" info text from 1.6.0 is shown
+  instead of translating (no engine call, no history entry). The AI pane
+  keeps refreshing on target-language change as before; the swap button,
+  the Translate button, and auto-translate while typing are unchanged.
+  Released as 1.6.1 (build 21) with a refreshed signed `appcast.xml` and
+  release zip.
+
 ## [1.6.0] — 2026-12-21
 
 ### Changed

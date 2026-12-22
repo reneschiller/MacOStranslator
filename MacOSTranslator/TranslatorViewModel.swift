@@ -15,7 +15,20 @@ final class TranslatorViewModel: ObservableObject {
     @Published var translation: String = ""
     /// nil means "Detect language" (auto-detect).
     @Published var sourceLanguage: SupportedLanguage? = nil
-    @Published var targetLanguage: SupportedLanguage
+    @Published var targetLanguage: SupportedLanguage {
+        didSet {
+            // Issue #11: changing the target language (window dropdown, or the
+            // preferred target in Preferences while the window is open)
+            // re-translates the current source text immediately — cancel any
+            // pending debounced auto-translate first (same pattern the swap
+            // button uses). An empty source box is left alone (issue #1). The
+            // same-language info state of issue #10 is handled inside
+            // translateNow() (no engine call, no history entry there).
+            guard !suppressTargetChangeTranslation, !sourceText.isEmpty else { return }
+            debouncer.cancel()
+            Task { await translateNow() }
+        }
+    }
     @Published var detectedLanguage: SupportedLanguage? = nil
     @Published var isTranslating: Bool = false
     @Published var errorMessage: String? = nil
@@ -57,6 +70,10 @@ final class TranslatorViewModel: ObservableObject {
     /// M7: while restoring a history entry, its re-translation must not be
     /// recorded as a new history entry.
     private var suppressHistoryRecording = false
+    /// Issue #11: while the app itself changes the target language as part of a
+    /// larger flow (shortcut trigger, swap, history restore) that performs its
+    /// own immediate translation, the target-change re-translation is skipped.
+    private var suppressTargetChangeTranslation = false
     private var permissionTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
@@ -120,8 +137,10 @@ final class TranslatorViewModel: ObservableObject {
         // The shortcut flow always uses the stored preferences — auto-detect
         // (or the fixed source) and the preferred target — not whatever the
         // window's session dropdowns happened to show.
+        suppressTargetChangeTranslation = true
         sourceLanguage = preferences.effectiveSourceLanguage
         targetLanguage = preferences.preferredTargetLanguage
+        suppressTargetChangeTranslation = false
         sourceText = text
         debouncer.cancel() // the immediate translation below replaces the debounced one
         await translateNow()
@@ -183,8 +202,10 @@ final class TranslatorViewModel: ObservableObject {
     func swapLanguages() async {
         let previousTarget = targetLanguage
         let newTarget = sourceLanguage ?? detectedLanguage ?? previousTarget
+        suppressTargetChangeTranslation = true
         sourceLanguage = previousTarget
         targetLanguage = newTarget
+        suppressTargetChangeTranslation = false
         guard !translation.isEmpty else { return }
         sourceText = translation
         translation = ""
@@ -281,10 +302,12 @@ final class TranslatorViewModel: ObservableObject {
     /// box, restores the languages, and translates it again. The restore is
     /// not recorded as a new history entry.
     func restoreFromHistory(_ entry: HistoryEntry) async {
+        suppressTargetChangeTranslation = true
         sourceLanguage = entry.sourceLanguageCode.flatMap { SupportedLanguage.with(code: $0) }
         if let target = SupportedLanguage.with(code: entry.targetLanguageCode) {
             targetLanguage = target
         }
+        suppressTargetChangeTranslation = false
         suppressHistoryRecording = true
         sourceText = entry.sourceText
         debouncer.cancel() // the immediate translation below replaces the debounced one
