@@ -5,6 +5,42 @@ Versions follow semantic versioning (`MAJOR.MINOR.PATCH`): PATCH for bugfixes,
 MINOR for new features, MAJOR for breaking changes. The GitHub release tag
 always matches the app version (e.g. `v1.0.0`).
 
+## [1.7.0] — 2026-12-28
+
+### Added
+- **Two preferred target languages with a one-click switch (issue #14,
+  feature):** Preferences now offers a **Second preferred target language**
+  (default German) next to the existing preferred target language (default
+  English). The two must differ — if you pick the same language for both, the
+  other one moves to a different language automatically (same validation
+  style as the old fallback rule). Both preferred languages are pinned at the
+  **top of the language dropdowns** in the translator window (source and
+  target), followed by a small divider and then all remaining languages;
+  "Detect language" stays at the very top of the source dropdown. A new small
+  **switch button** next to the target-language dropdown toggles the target
+  between the two preferred languages with one click (current = first →
+  second, current = second → first, current = neither → first). The switch
+  re-translates the current text immediately (issue #11 behavior); if the new
+  target equals the source language, the calm grey "nothing to translate"
+  info appears — that is the optimization mode, and the AI pane polishes the
+  text when an API key is configured (issue #10). The global shortcut still
+  translates into the FIRST preferred language, the window's initial target
+  remains the first preferred language, and "Reset to defaults" restores
+  English + German.
+- **The source text box is focused automatically (issue #13, feature):** when
+  the translator window is opened or raised via the menu bar (menu item
+  "Open Translator", clicking the menu bar icon, or the global shortcut), the
+  cursor is already in the source box — typing works immediately without
+  clicking into the field first. After using the window's controls (Translate,
+  Clear, Copy, History, ⇄ swap, the AI pane toggle, the new switch button, or
+  a language dropdown), focus returns to the source box — except while
+  translated text is selected in the result pane (auto-selected after the
+  global shortcut, or manually selected): there focus stays on the result so
+  Cmd+C/Cmd+V keep acting on the selected translation.
+
+Released as 1.7.0 (build 23) — one batched MINOR release for issues #13 and
+#14 — with a refreshed signed `appcast.xml` and release zip.
+
 ## [1.6.2] — 2026-12-22
 
 ### Fixed

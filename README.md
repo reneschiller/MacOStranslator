@@ -81,7 +81,13 @@ available — you install it with one click:
   current text immediately into the new language (from 1.6.1). Source and
   target may also be set to the **same language** (from 1.6.0): the offline
   pane then calmly says there is nothing to translate, and the AI pane
-  polishes your text in that language instead.
+  polishes your text in that language instead. From 1.7.0: your **two
+  preferred target languages** (Preferences, defaults English + German) are
+  pinned at the top of both dropdowns, and a small **switch button** next to
+  the target dropdown toggles the target between them with one click — e.g.
+  to jump between translating into another language and optimizing text in
+  the same language. Also from 1.7.0: when the window opens, the cursor is
+  already in the source box, so you can type right away.
 - A global shortcut: select text in **any** app and press **Cmd+C twice
   quickly** (like DeepL). The translator opens with the text already
   translated into your preferred target language, ready to paste with Cmd+V.

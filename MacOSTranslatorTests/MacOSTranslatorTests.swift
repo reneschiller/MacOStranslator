@@ -1953,14 +1953,14 @@ final class MacOSTranslatorTests: XCTestCase {
     }
 
     func testAppVersionComesFromTheBundleInfoDictionary() {
-        // The test target is built with the same MARKETING_VERSION (1.6.2) and
-        // CURRENT_PROJECT_VERSION (22) as the app, so its generated Info.plist
-        // carries CFBundleShortVersionString = 1.6.2 and CFBundleVersion = 22.
+        // The test target is built with the same MARKETING_VERSION (1.7.0) and
+        // CURRENT_PROJECT_VERSION (23) as the app, so its generated Info.plist
+        // carries CFBundleShortVersionString = 1.7.0 and CFBundleVersion = 23.
         let bundle = Bundle(for: MacOSTranslatorTests.self)
-        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.6.2")
-        XCTAssertEqual(AppVersion.buildString(in: bundle), "22")
-        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.6.2 (build 22)")
-        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.6.2 (build 22)")
+        XCTAssertEqual(AppVersion.versionString(in: bundle), "1.7.0")
+        XCTAssertEqual(AppVersion.buildString(in: bundle), "23")
+        XCTAssertEqual(AppVersion.versionWithBuild(in: bundle), "1.7.0 (build 23)")
+        XCTAssertEqual(AppVersion.menuTitle(in: bundle), "MacOSTranslator 1.7.0 (build 23)")
     }
 
     // MARK: - M10: version display everywhere (incl. build number)
@@ -3836,8 +3836,8 @@ final class MacOSTranslatorTests: XCTestCase {
                        "exactly the source box must register as the focus target")
         XCTAssertTrue(view.contains("SourceFocusTextView"),
                       "the source box must use the window-attachment-reporting text view")
-        XCTAssertEqual(view.components(separatedBy: "refocusSource()").count - 1, 11,
-                       "Auto, Clear, Translate, swap, Copy, AI toggle, History sheet dismiss, onAppear and both language dropdowns must request focus (10 call sites + the helper definition)")
+        XCTAssertEqual(view.components(separatedBy: "refocusSource()").count - 1, 12,
+                       "Auto, Clear, Translate, swap, Copy, AI toggle, the preferred-language switch button (issue #14), History sheet dismiss, onAppear and both language dropdowns must request focus (11 call sites + the helper definition)")
         XCTAssertTrue(view.contains("private func refocusSource()") && view.contains("SourceFocusRegistry.shared.requestFocus()"),
                       "the view's focus helper must forward to the SourceFocusRegistry")
         let app = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
@@ -3846,6 +3846,224 @@ final class MacOSTranslatorTests: XCTestCase {
         let prefsView = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
         XCTAssertFalse(prefsView.contains("SourceFocusRegistry"),
                        "the Preferences window must stay unchanged")
+    }
+
+    // MARK: - Issue #14: two preferred target languages + switch button
+
+    /// Issue #14: the second preferred target language defaults to German,
+    /// persists across reloads, and falls back to the default on unknown codes.
+    @MainActor
+    func testSecondPreferredTargetLanguageDefaultsAndPersistence() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english)
+        XCTAssertEqual(prefs.secondPreferredTargetLanguage, .german,
+                       "Issue #14: the second preferred target language defaults to German")
+        prefs.secondPreferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloaded.secondPreferredTargetLanguage.code, "fr",
+                       "The second preferred language must persist across reloads")
+        XCTAssertEqual(reloaded.preferredTargetLanguage, .english,
+                       "Changing the second must not touch the first")
+        let defaults2 = UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!
+        defaults2.set("xx", forKey: Preferences.Keys.secondPreferredTargetLanguageCode)
+        let prefs2 = Preferences(defaults: defaults2)
+        XCTAssertEqual(prefs2.secondPreferredTargetLanguage, .german,
+                       "An unknown stored language code must fall back to German")
+    }
+
+    /// Issue #14: the two preferred languages must never be equal — whichever
+    /// one the user changes wins, the other moves to a different language
+    /// automatically (same validation style as the old fallback rule); a
+    /// stored equal pair is repaired on load.
+    @MainActor
+    func testPreferredTargetLanguagesMustDiffer() {
+        // Changing the SECOND to equal the first moves the FIRST away.
+        let prefs = makeTestPreferences() // English + German
+        prefs.secondPreferredTargetLanguage = .english
+        XCTAssertEqual(prefs.secondPreferredTargetLanguage, .english,
+                       "The explicitly changed second language stays")
+        XCTAssertNotEqual(prefs.preferredTargetLanguage, prefs.secondPreferredTargetLanguage,
+                          "The two preferred languages must never be equal")
+        // Changing the FIRST to equal the second moves the SECOND away.
+        let prefs2 = makeTestPreferences() // English + German
+        prefs2.preferredTargetLanguage = .german
+        XCTAssertEqual(prefs2.preferredTargetLanguage, .german,
+                       "The explicitly changed first language stays")
+        XCTAssertNotEqual(prefs2.preferredTargetLanguage, prefs2.secondPreferredTargetLanguage,
+                          "The two preferred languages must never be equal")
+        // A stored equal pair is repaired on load.
+        let defaults = UserDefaults(suiteName: "MacOSTranslatorTests-\(UUID().uuidString)")!
+        defaults.set("en", forKey: Preferences.Keys.preferredTargetLanguageCode)
+        defaults.set("en", forKey: Preferences.Keys.secondPreferredTargetLanguageCode)
+        let prefs3 = Preferences(defaults: defaults)
+        XCTAssertNotEqual(prefs3.preferredTargetLanguage, prefs3.secondPreferredTargetLanguage,
+                          "A stored equal pair must be repaired on load")
+    }
+
+    /// Issue #14: "Reset to defaults" restores BOTH preferred languages
+    /// (English + German) and the restoration persists across reloads.
+    @MainActor
+    func testResetToDefaultsRestoresBothPreferredLanguages() {
+        let suite = "MacOSTranslatorTests-\(UUID().uuidString)"
+        let prefs = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        prefs.preferredTargetLanguage = SupportedLanguage(code: "ja", name: "Japanese")
+        prefs.secondPreferredTargetLanguage = SupportedLanguage(code: "fr", name: "French")
+        prefs.resetToDefaults()
+        XCTAssertEqual(prefs.preferredTargetLanguage, .english,
+                       "Reset must restore English as the first preferred target")
+        XCTAssertEqual(prefs.secondPreferredTargetLanguage, .german,
+                       "Reset must restore German as the second preferred target")
+        let reloaded = Preferences(defaults: UserDefaults(suiteName: suite)!)
+        XCTAssertEqual(reloaded.preferredTargetLanguage, .english)
+        XCTAssertEqual(reloaded.secondPreferredTargetLanguage, .german,
+                       "The restored pair must persist across reloads")
+    }
+
+    /// Issue #14: the dropdown ordering — the two preferred languages pinned
+    /// at the top (in order), then all remaining supported languages in their
+    /// normal order; together the two groups cover every supported language.
+    func testDropdownLanguagesPinThePreferredOnesFirst() {
+        let english = SupportedLanguage.english
+        let german = SupportedLanguage.german
+        let french = SupportedLanguage(code: "fr", name: "French")
+        let result = SupportedLanguage.dropdownLanguages(firstPreferred: english, secondPreferred: german)
+        XCTAssertEqual(result.pinned, [english, german],
+                       "The two preferred languages must be pinned at the top, in order")
+        XCTAssertEqual(result.rest.count, SupportedLanguage.all.count - 2)
+        XCTAssertFalse(result.rest.contains(english))
+        XCTAssertFalse(result.rest.contains(german))
+        XCTAssertEqual(result.rest.first, SupportedLanguage.all.first,
+                       "The remaining languages keep their normal order")
+        XCTAssertEqual(Set(result.pinned + result.rest), Set(SupportedLanguage.all),
+                       "Pinned + rest together must cover every supported language exactly once")
+        // Defensive: equal preferred languages are pinned only once.
+        let deduped = SupportedLanguage.dropdownLanguages(firstPreferred: french, secondPreferred: french)
+        XCTAssertEqual(deduped.pinned, [french])
+        XCTAssertEqual(deduped.rest.count, SupportedLanguage.all.count - 1)
+    }
+
+    /// Issue #14: the pure switch rule — current = first → second, current =
+    /// second → first, current = neither → first.
+    func testToggledPreferredTargetRule() {
+        let english = SupportedLanguage.english
+        let german = SupportedLanguage.german
+        let italian = SupportedLanguage(code: "it", name: "Italian")
+        XCTAssertEqual(TranslatorViewModel.toggledPreferredTarget(current: english, first: english, second: german), german,
+                       "Current = first preferred → switches to the second")
+        XCTAssertEqual(TranslatorViewModel.toggledPreferredTarget(current: german, first: english, second: german), english,
+                       "Current = second preferred → switches to the first")
+        XCTAssertEqual(TranslatorViewModel.toggledPreferredTarget(current: italian, first: english, second: german), english,
+                       "Current = neither preferred → jumps to the first")
+    }
+
+    /// Issue #14: the switch button re-translates the current source text
+    /// immediately into the newly toggled target language (issue #11
+    /// composition: the target-language didSet fires).
+    @MainActor
+    func testTogglePreferredTargetLanguageRetranslatesImmediately() async {
+        let prefs = makeTestPreferences() // first English, second German
+        let mock = MockTranslationService()
+        mock.result = "Hallo Welt"
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        viewModel.sourceLanguage = SupportedLanguage(code: "es", name: "Spanish")
+        viewModel.sourceText = "Hola"
+        await viewModel.translateNow() // baseline: Spanish → English
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertEqual(mock.calls[0].target, .english)
+        viewModel.togglePreferredTargetLanguage() // English (first) → German (second)
+        XCTAssertEqual(viewModel.targetLanguage, .german)
+        let deadline = Date().addingTimeInterval(2.0)
+        while mock.calls.count < 2 && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(mock.calls.count, 2,
+                       "The switch must re-translate the current source text immediately (issue #11)")
+        XCTAssertEqual(mock.calls[1].target, .german,
+                       "The re-translation must use the newly toggled target language")
+    }
+
+    /// Issue #14: with the target on neither preferred language, the switch
+    /// jumps to the FIRST preferred language; with an empty source box it
+    /// sends no request (issue #1 behavior kept).
+    @MainActor
+    func testTogglePreferredTargetLanguageJumpsToFirstWhenNeitherIsActive() async {
+        let prefs = makeTestPreferences() // first English, second German
+        let mock = MockTranslationService()
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        viewModel.targetLanguage = SupportedLanguage(code: "it", name: "Italian") // neither preferred
+        viewModel.togglePreferredTargetLanguage()
+        XCTAssertEqual(viewModel.targetLanguage, .english,
+                       "Current = neither preferred → the switch jumps to the first preferred language")
+        XCTAssertTrue(mock.calls.isEmpty,
+                      "An empty source box must not trigger any translation (issue #1)")
+        // Toggling again moves from the first to the second preferred language.
+        viewModel.togglePreferredTargetLanguage()
+        XCTAssertEqual(viewModel.targetLanguage, .german)
+        XCTAssertTrue(mock.calls.isEmpty)
+    }
+
+    /// Issue #14 + #10: switching the target to the source language shows the
+    /// calm grey "nothing to translate" info state instead of calling the
+    /// engine — that IS the optimization mode (the AI pane optimizes when an
+    /// API key is configured).
+    @MainActor
+    func testToggleToSameLanguageShowsInfoState() async {
+        let prefs = makeTestPreferences() // first English, second German
+        let mock = MockTranslationService()
+        mock.result = "Hello world"
+        let viewModel = TranslatorViewModel(service: mock, preferences: prefs, debouncer: Debouncer(delay: 60))
+        viewModel.sourceLanguage = .german // fixed German source
+        viewModel.sourceText = "Hallo Welt"
+        await viewModel.translateNow() // baseline: German → English
+        XCTAssertEqual(mock.calls.count, 1)
+        XCTAssertFalse(viewModel.sameLanguageInfo)
+        viewModel.togglePreferredTargetLanguage() // English → German == source
+        let deadline = Date().addingTimeInterval(2.0)
+        while !viewModel.sameLanguageInfo && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(viewModel.targetLanguage, .german)
+        XCTAssertTrue(viewModel.sameLanguageInfo,
+                      "Switching to source == target must show the issue-#10 info state (optimization mode)")
+        XCTAssertEqual(mock.calls.count, 1,
+                       "No engine call for same-language input (issue #10)")
+        XCTAssertEqual(viewModel.translation, "")
+    }
+
+    /// Issue #14 source-level guard: the wiring really exists — the second
+    /// preferred language in the Preferences model and UI, the pinned +
+    /// divider dropdown content in BOTH window pickers, the switch button next
+    /// to the target dropdown, and the toggle logic in the view model.
+    func testIssue14IsWiredSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let prefsFile = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/Preferences.swift"), encoding: .utf8)
+        XCTAssertTrue(prefsFile.contains("secondPreferredTargetLanguageCode"),
+                      "the second preferred target language must be persisted")
+        XCTAssertTrue(prefsFile.contains("var secondPreferredTargetLanguage: SupportedLanguage"),
+                      "the Preferences model must offer the second preferred target language")
+        let prefsView = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertTrue(prefsView.contains("Picker(\"Second preferred target language\", selection: $preferences.secondPreferredTargetLanguage)"),
+                      "Preferences must offer the second preferred target language picker")
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertEqual(view.components(separatedBy: "Divider()").count - 1, 2,
+                       "both window dropdowns must draw a divider between the pinned preferred languages and the rest")
+        XCTAssertEqual(view.components(separatedBy: "ForEach(dropdownLanguages.pinned)").count - 1, 2,
+                       "both window dropdowns must pin the two preferred languages at the top")
+        XCTAssertEqual(view.components(separatedBy: "ForEach(dropdownLanguages.rest)").count - 1, 2,
+                       "both window dropdowns must list the remaining languages after the divider")
+        XCTAssertTrue(view.contains("viewModel.togglePreferredTargetLanguage()"),
+                      "the switch button must call the view model's toggle")
+        XCTAssertTrue(view.contains("Switch the target language between the two preferred languages"),
+                      "the switch button must carry a clear help text")
+        let viewModel = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorViewModel.swift"), encoding: .utf8)
+        XCTAssertTrue(viewModel.contains("func togglePreferredTargetLanguage()"),
+                      "the view model must implement the switch")
+        XCTAssertTrue(viewModel.contains("toggledPreferredTarget"),
+                      "the toggle rule must exist as a pure, testable function")
+        let languageFile = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/SupportedLanguage.swift"), encoding: .utf8)
+        XCTAssertTrue(languageFile.contains("dropdownLanguages"),
+                      "the dropdown ordering must be a pure helper on SupportedLanguage")
     }
 
 }

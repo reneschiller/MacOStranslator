@@ -22,8 +22,122 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #13 — Feature: focus the source text box when the translator window opens (and re-focus it after button/dropdown use) — **IMPLEMENTED and pushed (version 1.6.2, build 22 — deliberately unchanged, batched release pending), pending owner acceptance**
+## Current issue: #14 — Feature: two preferred target languages (pinned at the top of the dropdowns) + quick switch button — **IMPLEMENTED and RELEASED as v1.7.0 (build 23), batched with issue #13, pending owner acceptance**
 
+- Status: implemented, tested, committed and pushed; CI green. Released as
+  **v1.7.0 (build 23)** — the single batched MINOR release for issues #13 +
+  #14 per the owner's batching decision (SPEC.md sections 13 and 16): one
+  version bump (1.6.2 → 1.7.0), one unique increasing build number (22 → 23),
+  one tag, one signed appcast, one CHANGELOG block listing both issues. The
+  issue stays open until the owner verifies its acceptance checklist on that
+  release.
+- What changed (plain language): Preferences now has a **Second preferred
+  target language** (default German) next to the existing preferred target
+  language (default English). The two must differ — if you pick the same
+  language for both, the other one automatically moves to a different
+  language (same validation style as the old fallback rule). Both preferred
+  languages are pinned at the **top of the language dropdowns** in the
+  translator window (source and target), followed by a small divider and then
+  all other languages; "Detect language" stays at the very top of the source
+  dropdown. A new small **switch button** next to the target-language
+  dropdown toggles the target between the two preferred languages with one
+  click: current = first → second, current = second → first, current =
+  neither → first. The switch re-translates the current text immediately
+  (issue #11); if the new target equals the source language, the calm grey
+  "nothing to translate" info appears — that IS the optimization mode, and
+  the AI pane polishes the text when an API key is configured (issue #10).
+  The global shortcut still translates into the FIRST preferred language, the
+  window's initial target remains the first preferred language, and "Reset to
+  defaults" restores English + German.
+- Code: `Preferences.swift` — new persisted `secondPreferredTargetLanguage`
+  (key `secondPreferredTargetLanguageCode`, default German) with must-differ
+  validation in both directions (whichever language the user changes wins;
+  the other moves via the re-added `languageDifferent(from:preferring:)`
+  helper, preferring German; a stored equal pair is repaired on load);
+  `defaultSecondPreferredTargetLanguage`; `resetToDefaults()` now restores
+  both. `PreferencesView.swift` — the "Second preferred target language"
+  picker + explanatory caption in the Translation section; reset help texts
+  updated. `SupportedLanguage.swift` — new pure
+  `dropdownLanguages(firstPreferred:secondPreferred:)` helper (pinned pair +
+  remaining languages, deduplicated). `TranslatorViewModel.swift` — new
+  `togglePreferredTargetLanguage()` + pure `nonisolated static
+  toggledPreferredTarget(current:first:second:)` (first → second, else →
+  first); assigning `targetLanguage` re-uses the issue-#11 didSet, so the
+  re-translate / same-language info composition needs no extra wiring.
+  `TranslatorView.swift` — both pickers now render
+  `ForEach(dropdownLanguages.pinned)` + `Divider()` +
+  `ForEach(dropdownLanguages.rest)` (the source picker keeps "Detect
+  language" on top); new small switch button (`repeat` icon) next to the
+  target dropdown calling `togglePreferredTargetLanguage()` +
+  `refocusSource()` (issue-#13 control). `project.pbxproj`:
+  MARKETING_VERSION 1.6.2 → 1.7.0, CURRENT_PROJECT_VERSION 22 → 23 (all four
+  configurations).
+- Tests: 9 new issue-#14 tests in `MacOSTranslatorTests.swift` — second
+  preferred defaults/persistence/unknown-code fallback; must-differ
+  validation (both directions + stored-equal-pair repair); reset restores
+  English + German (persisted); dropdown ordering (pinned pair in order, rest
+  excludes them and keeps order, union covers all languages, dedupe); the
+  pure toggle rule (1→2, 2→1, neither→1); end-to-end switch re-translates
+  immediately with the new target (mock service); switch with neither active
+  jumps to the first and an empty source sends nothing; switch to
+  source == target shows the issue-#10 info state with no engine call; and a
+  source-level guard (Preferences model + UI, both pickers' pinned/divider/
+  rest content, switch button wiring, view-model toggle). One existing guard
+  updated: `testSourceFocusIsWiredSourceGuard` now expects 12
+  `refocusSource()` occurrences (the new switch button is the 11th call
+  site). Bundle-version test expects 1.7.0 / build 23.
+- Verification: `xcodebuild build` and `build-for-testing` (Release) pass —
+  BUILD SUCCEEDED; built app's Info.plist carries 1.7.0 / 23. Full suite via
+  `xcrun xctest` on the Release test bundle (`xcodebuild test` hangs in this
+  sandbox, as in previous issues): **234 tests (225 previous + 9 new), only
+  the known pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey`
+  failure** (reads the real login Keychain; green on the clean CI runner —
+  the Actions workflow is authoritative). `appcast.xml` refreshed for 1.7.0
+  (build 23), EdDSA signature produced with `sign_update --ed-key-file` and
+  verified with `sign_update --verify` (a bogus signature fails verification,
+  the real one passes).
+- Release: GitHub Release **v1.7.0** with assets `MacOSTranslator-v1.7.0.zip`
+  (app + `Install-Update.command` + `README.md`) and `appcast.xml`, with
+  plain-language notes naming both issues; one `CHANGELOG.md` block for 1.7.0
+  listing both #13 and #14; tag `v1.7.0`; SPEC.md sections 4/5 and README.md
+  updated. The older v1.6.2 release assets were not touched. Actions workflow
+  green on the push.
+- Owner should check next (using the `v1.7.0` release asset
+  `MacOSTranslator-v1.7.0.zip`):
+  1. Install via STEP 1 in README.md (Terminal + `Install-Update.command`).
+  2. Preferences → Translation shows both preferred languages (defaults
+     English + German); try setting both to the same language → the other one
+     moves automatically, they are never equal; "Reset to defaults" restores
+     English + German.
+  3. Open both language dropdowns in the translator window → the two preferred
+     languages are pinned at the top, then a divider, then all other
+     languages; "Detect language" stays at the very top of the source
+     dropdown.
+  4. Click the small switch button next to the target dropdown → the target
+     toggles between the two preferred languages and the current text is
+     re-translated immediately; with the target on some other language, the
+     first click jumps to the first preferred language.
+  5. Switch so that source == target (e.g. German text, target toggled to
+     German) → the calm grey "nothing to translate" info appears; with an AI
+     key configured, the AI pane optimizes the text.
+  6. The global shortcut (double Cmd+C on selected text) still translates into
+     the FIRST preferred language.
+  7. Issue #13 checklist on the same release: opening the window puts the
+     cursor in the source box; after using controls (including the new switch
+     button) focus returns to the source box; a selected result keeps focus.
+  8. Menu bar bottom line and window title read **"MacOSTranslator 1.7.0
+     (build 23)"**.
+  9. On GitHub: release **`v1.7.0`** exists with the zip and `appcast.xml`
+     assets (announcing build 23 with a valid signature); the Actions
+     workflow ran green; `CHANGELOG.md` has the 1.7.0 block listing issues
+     #13 and #14.
+
+## Previous issue: #13 — Feature: focus the source text box when the translator window opens (and re-focus it after button/dropdown use) — **RELEASED as v1.7.0 (build 23), batched with issue #14, pending owner acceptance**
+
+- Update (2026-12-28): the batched release has now been cut — issue #13 ships
+  in **v1.7.0 (build 23)** together with issue #14 (see the current-issue
+  section above). The owner acceptance checklist below applies to that
+  release; the historical session notes are kept unchanged underneath.
 - Status: implemented, tested, committed and pushed; CI green. **No version bump, no new tag,
   no GitHub Release, no appcast/CHANGELOG change in this session** — owner decision (option A
   after the agent flagged the conflict): the build number stays 22 because the repo's appcast

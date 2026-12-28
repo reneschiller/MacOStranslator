@@ -52,9 +52,11 @@ enum PaneFontSize: String, CaseIterable, Identifiable, Sendable {
 /// M3 adds: preferred target language, source language mode, and launch at
 /// login. Issue #10 removed the fallback language (same-language source and
 /// target are now allowed and handled explicitly); a stored fallback value from
-/// older versions is simply ignored. The translator window reads these on
-/// startup and follows changes made here. Unit tests create instances with an
-/// isolated UserDefaults suite.
+/// older versions is simply ignored. Issue #14 added a second preferred target
+/// language (default German) that must differ from the first; both are pinned
+/// at the top of the window's language dropdowns. The translator window reads
+/// these on startup and follows changes made here. Unit tests create instances
+/// with an isolated UserDefaults suite.
 ///
 /// Main-actor isolated: preferences are only ever read and changed from the
 /// UI (translator window, preferences window) and the tests.
@@ -68,6 +70,9 @@ final class Preferences: ObservableObject {
     /// UserDefaults keys. Internal so the tests can seed raw values.
     enum Keys {
         static let preferredTargetLanguageCode = "preferredTargetLanguageCode"
+        // Issue #14: the second preferred target language (pinned next to the
+        // first in the window dropdowns; the switch button toggles between them).
+        static let secondPreferredTargetLanguageCode = "secondPreferredTargetLanguageCode"
         static let sourceLanguageMode = "sourceLanguageMode"
         static let fixedSourceLanguageCode = "fixedSourceLanguageCode"
         static let launchAtLogin = "launchAtLogin"
@@ -88,10 +93,41 @@ final class Preferences: ObservableObject {
     /// Issue #10: the target may equal the fixed source language — same-language
     /// translation is handled explicitly by the translator (info state offline,
     /// optimization in the AI pane), so no guard adjusts anything here anymore.
+    /// Issue #14: it must differ from the second preferred target language —
+    /// if a change made the two equal, the second one moves to a different
+    /// language automatically (same validation style as the old fallback rule).
     @Published var preferredTargetLanguage: SupportedLanguage {
         didSet {
             defaults.set(preferredTargetLanguage.code, forKey: Keys.preferredTargetLanguageCode)
+            // Issue #14: the two preferred languages must never be equal.
+            if secondPreferredTargetLanguage == preferredTargetLanguage {
+                secondPreferredTargetLanguage = Self.languageDifferent(from: preferredTargetLanguage, preferring: .german)
+            }
         }
+    }
+
+    /// Issue #14: the second preferred target language (default: German). It is
+    /// pinned at the top of the window's language dropdowns next to the first
+    /// preferred language, and the small switch button next to the target
+    /// dropdown toggles the target between the two. It must differ from the
+    /// first preferred language — if a change made the two equal, the FIRST
+    /// one moves to a different language automatically (same validation style
+    /// as the old fallback rule).
+    @Published var secondPreferredTargetLanguage: SupportedLanguage {
+        didSet {
+            defaults.set(secondPreferredTargetLanguage.code, forKey: Keys.secondPreferredTargetLanguageCode)
+            if preferredTargetLanguage == secondPreferredTargetLanguage {
+                preferredTargetLanguage = Self.languageDifferent(from: secondPreferredTargetLanguage, preferring: .german)
+            }
+        }
+    }
+
+    /// A supported language different from `language`, preferring `preferred`
+    /// when it differs (issue #14; the same helper the old fallback rule used).
+    static func languageDifferent(from language: SupportedLanguage, preferring preferred: SupportedLanguage) -> SupportedLanguage {
+        if preferred != language { return preferred }
+        if .english != language { return .english }
+        return SupportedLanguage.all.first { $0 != language }!
     }
 
     /// Auto-detect the source language or use a fixed one (default: auto-detect).
@@ -157,7 +193,16 @@ final class Preferences: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let targetCode = defaults.string(forKey: Keys.preferredTargetLanguageCode)
-        self.preferredTargetLanguage = targetCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
+        let firstTarget = targetCode.flatMap { SupportedLanguage.with(code: $0) } ?? .english
+        let secondCode = defaults.string(forKey: Keys.secondPreferredTargetLanguageCode)
+        var secondTarget = secondCode.flatMap { SupportedLanguage.with(code: $0) } ?? .german
+        // Issue #14: the two preferred languages must differ — a stored pair
+        // that is equal (e.g. hand-edited defaults) is repaired on load.
+        if secondTarget == firstTarget {
+            secondTarget = Self.languageDifferent(from: firstTarget, preferring: .german)
+        }
+        self.preferredTargetLanguage = firstTarget
+        self.secondPreferredTargetLanguage = secondTarget
         let modeRaw = defaults.string(forKey: Keys.sourceLanguageMode)
         self.sourceLanguageMode = modeRaw.flatMap { SourceLanguageMode(rawValue: $0) } ?? .autoDetect
         let fixedCode = defaults.string(forKey: Keys.fixedSourceLanguageCode)
@@ -203,6 +248,8 @@ final class Preferences: ObservableObject {
     /// also reset to its default (English); the launch-at-login toggle is left
     /// untouched. (Issue #10 removed the fallback language default.)
     static var defaultPreferredTargetLanguage: SupportedLanguage { .english }
+    /// Issue #14: the second preferred target language default (German).
+    static var defaultSecondPreferredTargetLanguage: SupportedLanguage { .german }
     static var defaultFixedSourceLanguage: SupportedLanguage { .english }
     static var defaultSourceLanguageMode: SourceLanguageMode { .autoDetect }
     static var defaultTriggerChord: ShortcutChord { .default }
@@ -221,11 +268,13 @@ final class Preferences: ObservableObject {
 
     /// Restores the owner-specified defaults (M6: "Reset to defaults" button in
     /// Preferences). Launch at login is left unchanged. (Issue #10 removed
-    /// the fallback language from the reset.)
+    /// the fallback language from the reset; issue #14 added the second
+    /// preferred target language to it — English + German.)
     func resetToDefaults() {
         sourceLanguageMode = Self.defaultSourceLanguageMode
         fixedSourceLanguage = Self.defaultFixedSourceLanguage
         preferredTargetLanguage = Self.defaultPreferredTargetLanguage
+        secondPreferredTargetLanguage = Self.defaultSecondPreferredTargetLanguage
         triggerChord = Self.defaultTriggerChord
         alwaysOnTop = Self.defaultAlwaysOnTop
         paneFontSize = Self.defaultPaneFontSize

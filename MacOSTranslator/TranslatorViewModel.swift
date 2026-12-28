@@ -193,6 +193,27 @@ final class TranslatorViewModel: ObservableObject {
         sourceLanguage = nil
     }
 
+    /// Issue #14: the small switch button next to the target-language dropdown
+    /// — toggles the target between the two preferred languages (current =
+    /// first → second, current = second → first, current = neither → first).
+    /// Assigning `targetLanguage` re-translates the current source text
+    /// immediately (issue #11 didSet); if the new target equals the source
+    /// language, the issue-#10 info state shows instead — that IS the
+    /// optimization mode, and the AI pane optimizes when configured.
+    func togglePreferredTargetLanguage() {
+        targetLanguage = Self.toggledPreferredTarget(current: targetLanguage,
+                                                     first: preferences.preferredTargetLanguage,
+                                                     second: preferences.secondPreferredTargetLanguage)
+    }
+
+    /// Issue #14: the pure toggle rule — current = first preferred → second;
+    /// anything else (current = second, or current = neither) → first.
+    /// `nonisolated` because it touches no instance state, so the unit tests
+    /// can call it from any context.
+    nonisolated static func toggledPreferredTarget(current: SupportedLanguage, first: SupportedLanguage, second: SupportedLanguage) -> SupportedLanguage {
+        current == first ? second : first
+    }
+
     /// M6: swap button — exchanges source and target language. The current
     /// translation becomes the new source text and is translated right away
     /// (DeepL-style). When the source is set to auto-detect, the detected

@@ -36,6 +36,14 @@ struct TranslatorView: View {
     /// Point size applied to both text panes.
     private var paneFontSize: Double { preferences.paneFontSize.pointSize }
 
+    /// Issue #14: the dropdown content — the two preferred languages pinned at
+    /// the top, then all remaining supported languages (the pickers draw a
+    /// divider between the two groups). Follows the Preferences live.
+    private var dropdownLanguages: (pinned: [SupportedLanguage], rest: [SupportedLanguage]) {
+        SupportedLanguage.dropdownLanguages(firstPreferred: preferences.preferredTargetLanguage,
+                                            secondPreferred: preferences.secondPreferredTargetLanguage)
+    }
+
     /// Fixed height of every pane's header row, so the text boxes of all
     /// panes start at exactly the same height.
     private static let headerHeight: CGFloat = 26
@@ -163,7 +171,13 @@ struct TranslatorView: View {
             HStack(spacing: 6) {
                 Picker("Source language", selection: $viewModel.sourceLanguage) {
                     Text("Detect language").tag(SupportedLanguage?.none)
-                    ForEach(SupportedLanguage.all) { language in
+                    // Issue #14: the two preferred languages pinned at the
+                    // top, then a divider, then all remaining languages.
+                    ForEach(dropdownLanguages.pinned) { language in
+                        Text(language.name).tag(SupportedLanguage?.some(language))
+                    }
+                    Divider()
+                    ForEach(dropdownLanguages.rest) { language in
                         Text(language.name).tag(SupportedLanguage?.some(language))
                     }
                 }
@@ -306,13 +320,35 @@ struct TranslatorView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Picker("Target language", selection: $viewModel.targetLanguage) {
-                    ForEach(SupportedLanguage.all) { language in
+                    // Issue #14: the two preferred languages pinned at the
+                    // top, then a divider, then all remaining languages.
+                    ForEach(dropdownLanguages.pinned) { language in
+                        Text(language.name).tag(language)
+                    }
+                    Divider()
+                    ForEach(dropdownLanguages.rest) { language in
                         Text(language.name).tag(language)
                     }
                 }
                 // Fixed width: header controls never resize with the
                 // window; wide enough for the full language text.
                 .frame(width: Self.pickerWidth)
+                // Issue #14: small switch button next to the target dropdown —
+                // toggles the target between the two preferred languages. The
+                // assignment re-translates the current source text immediately
+                // (issue #11); a same-language target shows the issue-#10 info
+                // state (the AI pane then optimizes when configured). The ⇄
+                // swap button above the gap stays unchanged.
+                Button {
+                    viewModel.togglePreferredTargetLanguage()
+                    // Issue #13: after using the window's controls, focus
+                    // returns to the source box.
+                    refocusSource()
+                } label: {
+                    Image(systemName: "repeat")
+                }
+                .buttonStyle(.borderless)
+                .help("Switch the target language between the two preferred languages")
                 Spacer()
                 // Issue #8: show/hide toggle for the third (AI) pane, at
                 // the right edge above the offline target box. Only

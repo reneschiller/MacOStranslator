@@ -47,6 +47,21 @@ struct SupportedLanguage: Identifiable, Hashable, Equatable, Sendable {
     static func with(code: String) -> SupportedLanguage? {
         all.first { $0.code == code }
     }
+
+    /// Issue #14: the languages a window dropdown shows — the two preferred
+    /// languages pinned at the top, then (after a divider in the UI) all
+    /// remaining supported languages in their normal order. Pure, so the unit
+    /// tests can verify the ordering without any UI. If the two preferred
+    /// languages were ever equal (the Preferences validation prevents this),
+    /// the pinned list simply contains that language once.
+    static func dropdownLanguages(firstPreferred: SupportedLanguage, secondPreferred: SupportedLanguage) -> (pinned: [SupportedLanguage], rest: [SupportedLanguage]) {
+        var pinned: [SupportedLanguage] = []
+        for language in [firstPreferred, secondPreferred] where !pinned.contains(language) {
+            pinned.append(language)
+        }
+        let rest = all.filter { !pinned.contains($0) }
+        return (pinned, rest)
+    }
 }
 
 /// Maps the translator's source language to the language identifier the

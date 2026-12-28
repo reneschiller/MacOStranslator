@@ -28,6 +28,20 @@ struct PreferencesView: View {
                         Text(language.name).tag(language)
                     }
                 }
+                // Issue #14: the second preferred target language, pinned next
+                // to the first at the top of the window's language dropdowns.
+                // The two must differ — picking the same language moves the
+                // other one to a different language automatically (same
+                // validation style as the old fallback rule).
+                Picker("Second preferred target language", selection: $preferences.secondPreferredTargetLanguage) {
+                    ForEach(SupportedLanguage.all) { language in
+                        Text(language.name).tag(language)
+                    }
+                }
+                .help("Pinned at the top of the language dropdowns next to the first preferred language. The small switch button next to the target dropdown in the translator window toggles the target between the two. Must be different from the first preferred language — if you pick the same, the other one moves to a different language automatically.")
+                Text("Both preferred languages appear at the top of the language dropdowns in the translator window, and the small switch button next to the target dropdown toggles the target language between them (e.g. to jump between translating and same-language optimizing). The global shortcut still translates into the first preferred language.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Picker("Source language", selection: $preferences.sourceLanguageMode) {
                     ForEach(SourceLanguageMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
@@ -206,8 +220,8 @@ struct PreferencesView: View {
                     preferences.resetToDefaults()
                     aiSettings.resetToDefaults()
                 }
-                .help("Restores: preferred target English, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with an empty model. The stored AI API key is kept.")
-                Text("Restores the default settings: preferred target English, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, autocorrection off, and the AI provider settings (provider, base URL, model). Launch at login and the stored AI API key are left unchanged.")
+                .help("Restores: preferred targets English + German, source auto-detect, trigger double Cmd+C, floating window off, font size medium, spell checking on, autocorrection off, AI provider Mistral with an empty model. The stored AI API key is kept.")
+                Text("Restores the default settings: preferred target languages English and German, source language auto-detect, the double Cmd+C trigger shortcut, floating window off, medium font size, spell checking on, autocorrection off, and the AI provider settings (provider, base URL, model). Launch at login and the stored AI API key are left unchanged.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
