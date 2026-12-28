@@ -132,6 +132,17 @@ Layout modeled on DeepL / Google Translate:
 - Window: compact (~700×360 pt), always-on-top option, remembers position.
   Source and target language may be set to the SAME language in the dropdowns
   (issue #10); swapping two identical languages is a no-op.
+  Issue #13: when the translator window is opened or raised via the menu bar
+  (menu item "Open Translator", or clicking the menu bar icon), the source
+  text box takes keyboard focus immediately — cursor visible, typing works
+  without clicking into the field first. After using the window's controls
+  (Translate, Clear, Copy, History, swap ⇄, the AI pane toggle, or a language
+  dropdown), focus returns to the source box — EXCEPT while translated text
+  is selected in the result pane (auto-selected after the global shortcut
+  trigger, or manually selected by the user): there focus stays on the result
+  so Cmd+C/Cmd+V keep acting on the selected translation. Clicking into any
+  pane still works as before; the Preferences window and all other windows
+  are unchanged.
 - Issue #10: when source == target and an AI provider is configured, the AI
   pane treats the input as an OPTIMIZATION request instead of a translation:
   it improves the text in that language (grammar, spelling, style, clarity,

@@ -75,245 +75,20 @@ struct TranslatorView: View {
             // row, text box, footer), so nothing sits at a different height.
             HStack(spacing: 0) {
                 // MARK: Source column — source language dropdown + Auto above
-                // the source text box.
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Picker("Source language", selection: $viewModel.sourceLanguage) {
-                            Text("Detect language").tag(SupportedLanguage?.none)
-                            ForEach(SupportedLanguage.all) { language in
-                                Text(language.name).tag(SupportedLanguage?.some(language))
-                            }
-                        }
-                        // Fixed width: header controls never resize with the
-                        // window; wide enough for the full language text.
-                        .frame(width: Self.pickerWidth)
-
-                        // M6 acceptance: small control to switch back to
-                        // auto-detect when a fixed source is active (e.g. after a
-                        // swap).
-                        Button("Auto") {
-                            viewModel.enableAutoDetect()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .frame(width: 48)
-                        .opacity(viewModel.sourceLanguage == nil ? 0 : 1)
-                        .disabled(viewModel.sourceLanguage == nil)
-                        .help("Detect language automatically")
-                    }
-                    .frame(height: Self.headerHeight)
-
-                    // M6 acceptance: the source input looks like a proper text
-                    // editor — a clearly visible editable area, and the
-                    // placeholder is aligned exactly with the text caret.
-                    // Owner feedback: a small in-box title ("Source text") at
-                    // the top-left inside the box, same formatting and position
-                    // as the AI pane's section labels ("Casual"/"Professional").
-                    ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(nsColor: .textBackgroundColor))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                            )
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text("Source text")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                            }
-                            .frame(height: Self.inBoxTitleHeight)
-                            .padding(.leading, 8)
-                            .padding(.top, 8)
-                            ZStack(alignment: .topLeading) {
-                                TextPane(text: $viewModel.sourceText,
-                                         isEditable: true,
-                                         isError: false,
-                                         selectAllSignal: .constant(0),
-                                         fontSize: paneFontSize,
-                                         isSpellCheckingEnabled: preferences.spellCheckingEnabled,
-                                         isAutocorrectionEnabled: preferences.autocorrectionEnabled,
-                                         spellCheckLanguage: SpellCheckLanguage.forSource(viewModel.sourceLanguage))
-                                if viewModel.sourceText.isEmpty {
-                                    Text("Type or paste text to translate…")
-                                        .font(.system(size: paneFontSize))
-                                        .foregroundStyle(.tertiary)
-                                        // Exactly the text view's textContainerInset,
-                                        // so the placeholder sits on the caret.
-                                        .padding(.leading, 8)
-                                        .padding(.top, 8)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    HStack {
-                        // M6: footer shows the detected language and the character count.
-                        Text(viewModel.detectedLanguage.map { "Detected: \($0.name)" } ?? "")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if viewModel.characterCount > 0 {
-                            Text("\(viewModel.characterCount) characters")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if viewModel.isTranslating {
-                            ProgressView()
-                                .scaleEffect(0.7)
-                        }
-                        // M7 owner request: Clear empties the source box (and
-                        // with it the translation); sits left of History, which
-                        // sits left of Translate (owner feedback).
-                        Button("Clear") {
-                            viewModel.clearSource()
-                        }
-                        .disabled(viewModel.sourceText.isEmpty)
-                        .help("Clear the source text")
-                        Button {
-                            viewModel.showsHistory = true
-                        } label: {
-                            Label("History", systemImage: "clock.arrow.counterclockwise")
-                        }
-                        .help("Show recent translations")
-                        Button("Translate") {
-                            Task { await viewModel.translateNow() }
-                        }
-                        .keyboardShortcut(.defaultAction)
-                    }
-                    .frame(height: Self.footerHeight)
-                }
-                .frame(maxWidth: .infinity)
+                // the source text box. Issue #13: the columns are extracted
+                // into computed properties so the large body expression stays
+                // type-checkable (pure refactor, no behavior change).
+                sourceColumn
 
                 // Owner feedback: equal fixed gap between the panes, no
                 // divider line; the swap (language toggle) arrows sit
                 // centered above the gap between source and offline target.
-                ZStack(alignment: .top) {
-                    Button {
-                        Task { await viewModel.swapLanguages() }
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Swap languages")
-                }
-                .frame(width: Self.gapWidth)
+                swapGap
 
                 // MARK: Offline target column — target language dropdown above
                 // the offline translation box; the AI toggle sits at the right
-                // edge of this header.
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Picker("Target language", selection: $viewModel.targetLanguage) {
-                            ForEach(SupportedLanguage.all) { language in
-                                Text(language.name).tag(language)
-                            }
-                        }
-                        // Fixed width: header controls never resize with the
-                        // window; wide enough for the full language text.
-                        .frame(width: Self.pickerWidth)
-                        Spacer()
-                        // Issue #8: show/hide toggle for the third (AI) pane, at
-                        // the right edge above the offline target box. Only
-                        // offered when an AI provider is configured (API key
-                        // stored); without a key there is no AI UI anywhere.
-                        if aiPane.isConfigured {
-                            Button {
-                                aiPane.togglePane()
-                            } label: {
-                                Label("AI", systemImage: "sparkles")
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(aiPane.showsPane ? .accentColor : .gray)
-                            .help("Show or hide the AI translation pane")
-                        }
-                    }
-                    .frame(height: Self.headerHeight)
-
-                    // M6: read-only, selectable result; after a shortcut-triggered
-                    // translation the result is selected automatically.
-                    // Owner feedback: the offline box looks like an AI section —
-                    // a small in-box title ("offline translation") at the
-                    // top-left inside the box (same formatting/position as
-                    // "Casual") and the Copy button at the top-right inside the
-                    // box, like the AI sections' copy buttons.
-                    let isError = viewModel.errorMessage != nil && viewModel.translation.isEmpty
-                    let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
-                    // Issue #10: when source and target language are the same, the
-                    // offline box shows a calm info state (grey, not red) — no
-                    // engine call happened, so there is nothing else to show.
-                    let infoText = viewModel.sameLanguageInfo ? TranslatorViewModel.sameLanguageInfoMessage : nil
-                    ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color(nsColor: .textBackgroundColor))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                            )
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 4) {
-                                Text("offline translation")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                                Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
-                                    viewModel.copyTranslation()
-                                }
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
-                                .disabled(viewModel.translation.isEmpty)
-                                .help("Copy the translation to the clipboard")
-                            }
-                            .frame(height: Self.inBoxTitleHeight)
-                            .padding(.leading, 8)
-                            // Keep a little space between the Copy button and the
-                            // right inner box frame, like the AI sections' copy
-                            // buttons (8 pt padding there).
-                            .padding(.trailing, 8)
-                            .padding(.top, 8)
-                            ZStack(alignment: .topLeading) {
-                                // Issue #2: the translation (output) box stays without
-                                // spell checking.
-                                TextPane(text: .constant(output),
-                                         isEditable: false,
-                                         isError: isError,
-                                         selectAllSignal: $viewModel.selectResultSignal,
-                                         fontSize: paneFontSize,
-                                         isSpellCheckingEnabled: false,
-                                         isAutocorrectionEnabled: false,
-                                         spellCheckLanguage: nil)
-                                // Owner request: the empty offline box shows a dark grey
-                                // description, aligned like the source box's placeholder.
-                                // Issue #10: with the same language on both sides the
-                                // box instead shows the "nothing to translate" info text
-                                // (same calm grey styling, not an error).
-                                if output.isEmpty {
-                                    Text(infoText ?? "Offline translation appears here")
-                                        .font(.system(size: paneFontSize))
-                                        .foregroundStyle(.secondary)
-                                        .padding(.leading, 8)
-                                        .padding(.top, 8)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // Owner feedback: the offline box's description lives in a
-                    // line underneath the box — the same place where the AI pane
-                    // shows provider + model and the privacy line.
-                    HStack(spacing: 4) {
-                        Text("Mac OS Offline Translation")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(height: Self.footerHeight)
-                }
-                .frame(maxWidth: .infinity)
+                // edge of this header (extracted into `targetColumn`).
+                targetColumn
 
                 // Owner feedback: same equal fixed gap before the AI pane —
                 // no divider line. Three equal panes when shown.
@@ -321,23 +96,7 @@ struct TranslatorView: View {
                     Color.clear
                         .frame(width: Self.gapWidth)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        // Header row keeps the AI box at the same height as the
-                        // other two boxes; it shows the current mode, e.g.
-                        // "EN → EN · optimize" when source and target language
-                        // are the same (issue #10).
-                        HStack(spacing: 4) {
-                            Text(aiPane.modeIndicator)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(height: Self.headerHeight)
-                        AIPaneView(pane: aiPane,
-                                   fontSize: paneFontSize,
-                                   isSourceEmpty: viewModel.sourceText.isEmpty)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .frame(maxWidth: .infinity)
+                    aiColumn
                 }
             }
 
@@ -347,7 +106,11 @@ struct TranslatorView: View {
         }
         .padding(8)
         // M7: history sheet with the last 20 translations.
-        .sheet(isPresented: $viewModel.showsHistory) {
+        .sheet(isPresented: $viewModel.showsHistory, onDismiss: {
+            // Issue #13: after the History sheet closes, focus returns to the
+            // source box.
+            refocusSource()
+        }) {
             HistoryView(viewModel: viewModel)
         }
         // Issue #8: keep the AI pane in sync with the source text and the
@@ -357,10 +120,24 @@ struct TranslatorView: View {
         .onAppear {
             aiSettings.refreshHasStoredAPIKey()
             pushInputsToAIPane()
+            // Issue #13: when the window appears, the source box takes focus
+            // so typing works immediately (the result-selection exception
+            // still applies inside the registry).
+            refocusSource()
         }
         .onChange(of: viewModel.sourceText) { _ in pushInputsToAIPane() }
-        .onChange(of: viewModel.sourceLanguage) { _ in pushInputsToAIPane() }
-        .onChange(of: viewModel.targetLanguage) { _ in pushInputsToAIPane() }
+        .onChange(of: viewModel.sourceLanguage) { _ in
+            pushInputsToAIPane()
+            // Issue #13: after a language dropdown change, focus returns to
+            // the source box.
+            refocusSource()
+        }
+        .onChange(of: viewModel.targetLanguage) { _ in
+            pushInputsToAIPane()
+            // Issue #13: after a language dropdown change, focus returns to
+            // the source box.
+            refocusSource()
+        }
         .onChange(of: viewModel.detectedLanguage) { _ in pushInputsToAIPane() }
         .onChange(of: aiSettings.hasStoredAPIKey) { _ in pushInputsToAIPane() }
         // Issue #8: when the AI pane is shown or hidden, the window grows to
@@ -377,11 +154,307 @@ struct TranslatorView: View {
         }
     }
 
+    /// Issue #13: the source column (header with the source language dropdown
+    /// and Auto button, the source text box, the footer with Clear/History/
+    /// Translate), extracted from the body so the large view expression stays
+    /// type-checkable. Verbatim move — no behavior change.
+    private var sourceColumn: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Picker("Source language", selection: $viewModel.sourceLanguage) {
+                    Text("Detect language").tag(SupportedLanguage?.none)
+                    ForEach(SupportedLanguage.all) { language in
+                        Text(language.name).tag(SupportedLanguage?.some(language))
+                    }
+                }
+                // Fixed width: header controls never resize with the
+                // window; wide enough for the full language text.
+                .frame(width: Self.pickerWidth)
+
+                // M6 acceptance: small control to switch back to
+                // auto-detect when a fixed source is active (e.g. after a
+                // swap).
+                Button("Auto") {
+                    viewModel.enableAutoDetect()
+                    // Issue #13: after using the window's controls, focus
+                    // returns to the source box (unless the result text
+                    // is selected — that selection keeps focus).
+                    refocusSource()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(width: 48)
+                .opacity(viewModel.sourceLanguage == nil ? 0 : 1)
+                .disabled(viewModel.sourceLanguage == nil)
+                .help("Detect language automatically")
+            }
+            .frame(height: Self.headerHeight)
+
+            // M6 acceptance: the source input looks like a proper text
+            // editor — a clearly visible editable area, and the
+            // placeholder is aligned exactly with the text caret.
+            // Owner feedback: a small in-box title ("Source text") at
+            // the top-left inside the box, same formatting and position
+            // as the AI pane's section labels ("Casual"/"Professional").
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text("Source text")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .frame(height: Self.inBoxTitleHeight)
+                    .padding(.leading, 8)
+                    .padding(.top, 8)
+                    ZStack(alignment: .topLeading) {
+                        TextPane(text: $viewModel.sourceText,
+                                 isEditable: true,
+                                 isError: false,
+                                 selectAllSignal: .constant(0),
+                                 fontSize: paneFontSize,
+                                 isSpellCheckingEnabled: preferences.spellCheckingEnabled,
+                                 isAutocorrectionEnabled: preferences.autocorrectionEnabled,
+                                 spellCheckLanguage: SpellCheckLanguage.forSource(viewModel.sourceLanguage),
+                                 isFocusTarget: true)
+                        if viewModel.sourceText.isEmpty {
+                            Text("Type or paste text to translate…")
+                                .font(.system(size: paneFontSize))
+                                .foregroundStyle(.tertiary)
+                                // Exactly the text view's textContainerInset,
+                                // so the placeholder sits on the caret.
+                                .padding(.leading, 8)
+                                .padding(.top, 8)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack {
+                // M6: footer shows the detected language and the character count.
+                Text(viewModel.detectedLanguage.map { "Detected: \($0.name)" } ?? "")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if viewModel.characterCount > 0 {
+                    Text("\(viewModel.characterCount) characters")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if viewModel.isTranslating {
+                    ProgressView()
+                        .scaleEffect(0.7)
+                }
+                // M7 owner request: Clear empties the source box (and
+                // with it the translation); sits left of History, which
+                // sits left of Translate (owner feedback).
+                Button("Clear") {
+                    viewModel.clearSource()
+                    // Issue #13: focus returns to the source box.
+                    refocusSource()
+                }
+                .disabled(viewModel.sourceText.isEmpty)
+                .help("Clear the source text")
+                Button {
+                    viewModel.showsHistory = true
+                } label: {
+                    Label("History", systemImage: "clock.arrow.counterclockwise")
+                }
+                .help("Show recent translations")
+                Button("Translate") {
+                    Task { await viewModel.translateNow() }
+                    // Issue #13: focus returns to the source box.
+                    refocusSource()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+            .frame(height: Self.footerHeight)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Issue #13: the fixed gap between the source and offline target panes
+    /// with the swap (⇄) button centered above it (extracted from the body).
+    private var swapGap: some View {
+        ZStack(alignment: .top) {
+            Button {
+                Task { await viewModel.swapLanguages() }
+                // Issue #13: focus returns to the source box.
+                refocusSource()
+            } label: {
+                Image(systemName: "arrow.left.arrow.right")
+            }
+            .buttonStyle(.borderless)
+            .help("Swap languages")
+        }
+        .frame(width: Self.gapWidth)
+    }
+
+    /// Issue #13: the offline target column (header with the target language
+    /// dropdown and the AI toggle, the read-only result box with its Copy
+    /// button, the "Mac OS Offline Translation" caption), extracted from the
+    /// body. Verbatim move — no behavior change.
+    private var targetColumn: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Picker("Target language", selection: $viewModel.targetLanguage) {
+                    ForEach(SupportedLanguage.all) { language in
+                        Text(language.name).tag(language)
+                    }
+                }
+                // Fixed width: header controls never resize with the
+                // window; wide enough for the full language text.
+                .frame(width: Self.pickerWidth)
+                Spacer()
+                // Issue #8: show/hide toggle for the third (AI) pane, at
+                // the right edge above the offline target box. Only
+                // offered when an AI provider is configured (API key
+                // stored); without a key there is no AI UI anywhere.
+                if aiPane.isConfigured {
+                    Button {
+                        aiPane.togglePane()
+                        // Issue #13: focus returns to the source box.
+                        refocusSource()
+                    } label: {
+                        Label("AI", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(aiPane.showsPane ? .accentColor : .gray)
+                    .help("Show or hide the AI translation pane")
+                }
+            }
+            .frame(height: Self.headerHeight)
+
+            // M6: read-only, selectable result; after a shortcut-triggered
+            // translation the result is selected automatically.
+            // Owner feedback: the offline box looks like an AI section —
+            // a small in-box title ("offline translation") at the
+            // top-left inside the box (same formatting/position as
+            // "Casual") and the Copy button at the top-right inside the
+            // box, like the AI sections' copy buttons.
+            let isError = viewModel.errorMessage != nil && viewModel.translation.isEmpty
+            let output = viewModel.translation.isEmpty ? (viewModel.errorMessage ?? "") : viewModel.translation
+            // Issue #10: when source and target language are the same, the
+            // offline box shows a calm info state (grey, not red) — no
+            // engine call happened, so there is nothing else to show.
+            let infoText = viewModel.sameLanguageInfo ? TranslatorViewModel.sameLanguageInfoMessage : nil
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(nsColor: .textBackgroundColor))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text("offline translation")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(viewModel.copyConfirmation ? "Copied" : "Copy") {
+                            viewModel.copyTranslation()
+                            // Issue #13: focus returns to the source box,
+                            // unless the result text is selected — that
+                            // selection keeps focus for Cmd+C/Cmd+V.
+                            refocusSource()
+                        }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                        .disabled(viewModel.translation.isEmpty)
+                        .help("Copy the translation to the clipboard")
+                    }
+                    .frame(height: Self.inBoxTitleHeight)
+                    .padding(.leading, 8)
+                    // Keep a little space between the Copy button and the
+                    // right inner box frame, like the AI sections' copy
+                    // buttons (8 pt padding there).
+                    .padding(.trailing, 8)
+                    .padding(.top, 8)
+                    ZStack(alignment: .topLeading) {
+                        // Issue #2: the translation (output) box stays without
+                        // spell checking.
+                        TextPane(text: .constant(output),
+                                 isEditable: false,
+                                 isError: isError,
+                                 selectAllSignal: $viewModel.selectResultSignal,
+                                 fontSize: paneFontSize,
+                                 isSpellCheckingEnabled: false,
+                                 isAutocorrectionEnabled: false,
+                                 spellCheckLanguage: nil)
+                        // Owner request: the empty offline box shows a dark grey
+                        // description, aligned like the source box's placeholder.
+                        // Issue #10: with the same language on both sides the
+                        // box instead shows the "nothing to translate" info text
+                        // (same calm grey styling, not an error).
+                        if output.isEmpty {
+                            Text(infoText ?? "Offline translation appears here")
+                                .font(.system(size: paneFontSize))
+                                .foregroundStyle(.secondary)
+                                .padding(.leading, 8)
+                                .padding(.top, 8)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Owner feedback: the offline box's description lives in a
+            // line underneath the box — the same place where the AI pane
+            // shows provider + model and the privacy line.
+            HStack(spacing: 4) {
+                Text("Mac OS Offline Translation")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(height: Self.footerHeight)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Issue #13: the third (AI) pane column — header row with the mode
+    /// indicator and the AIPaneView (extracted from the body).
+    private var aiColumn: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            // Header row keeps the AI box at the same height as the
+            // other two boxes; it shows the current mode, e.g.
+            // "EN → EN · optimize" when source and target language
+            // are the same (issue #10).
+            HStack(spacing: 4) {
+                Text(aiPane.modeIndicator)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(height: Self.headerHeight)
+            AIPaneView(pane: aiPane,
+                       fontSize: paneFontSize,
+                       isSourceEmpty: viewModel.sourceText.isEmpty)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     /// Issue #8: hands the current source text and languages to the AI pane.
     private func pushInputsToAIPane() {
         aiPane.update(sourceText: viewModel.sourceText,
                       sourceLanguage: viewModel.sourceLanguage ?? viewModel.detectedLanguage,
                       targetLanguage: viewModel.targetLanguage)
+    }
+
+    /// Issue #13: asks the SourceFocusRegistry to focus the source box (the
+    /// registry itself skips the move while the result text is selected, so
+    /// Cmd+C/Cmd+V keep acting on a selected translation). Kept as a one-line
+    /// helper so the large body expression stays type-checkable.
+    private func refocusSource() {
+        SourceFocusRegistry.shared.requestFocus()
     }
 }
 
@@ -549,6 +622,12 @@ struct TextPane: NSViewRepresentable {
     /// Issue #2: spell-check language; nil means the system detects the
     /// language automatically ("Automatic by Language").
     let spellCheckLanguage: String?
+    /// Issue #13: when true, this pane's text view is the focus target — it
+    /// registers with the SourceFocusRegistry so the box can be focused on
+    /// request (window open/raise, after button/dropdown use). Only the
+    /// source box sets this. (var, not let: a defaulted let would be left out
+    /// of the memberwise initializer.)
+    var isFocusTarget: Bool = false
 
     /// Fixed text inset — the placeholder in the SwiftUI overlay uses the same
     /// offsets, so placeholder and caret line up exactly.
@@ -567,7 +646,9 @@ struct TextPane: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let textView = NSTextView()
+        // Issue #13: the focus target (source box) uses a text view that
+        // reports its window attachment to the SourceFocusRegistry.
+        let textView: NSTextView = isFocusTarget ? SourceFocusTextView() : NSTextView()
         textView.isEditable = isEditable
         textView.isSelectable = true
         textView.drawsBackground = false

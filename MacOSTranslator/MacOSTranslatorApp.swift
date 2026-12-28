@@ -215,6 +215,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         updateShortcutMonitoring()
         raiseVisibleAppWindows()
+        // Issue #13: raising the translator window by clicking the menu bar
+        // icon also focuses its source box (the registry skips the focus move
+        // while the result pane holds a selection).
+        SourceFocusRegistry.shared.requestFocus()
     }
 
     /// Whenever the app becomes active, bring its open windows forward so
@@ -257,6 +261,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         raiseAppWindow("translator")
         // M7: re-apply the floating level in case the window was just opened.
         applyAlwaysOnTop()
+        // Issue #13: when the translator window is opened (menu item or global
+        // shortcut), the source box becomes the first responder so typing works
+        // immediately. The registry skips the focus move while the result pane
+        // holds a selection, so the shortcut flow keeps its preselected result.
+        SourceFocusRegistry.shared.requestFocus()
     }
 
     @objc private func openPreferences() {

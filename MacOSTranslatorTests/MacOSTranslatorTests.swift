@@ -1,6 +1,7 @@
 import XCTest
 import Combine
 import SwiftData
+import AppKit
 
 /// Unit tests for the app.
 ///
@@ -3719,6 +3720,132 @@ final class MacOSTranslatorTests: XCTestCase {
                       "the prompt builder must have the same-language optimize prompts")
         XCTAssertTrue(service.contains("if sourceLanguage == targetLanguage"),
                       "the prompt builder must branch on source == target")
+    }
+
+    // MARK: - Issue #13: focus the source box on window open and after controls
+
+    /// Drains the main queue so a deferred (async-dispatched) focus request
+    /// has run before the test asserts.
+    @MainActor
+    private func drainMainQueue() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    /// Issue #13: the exception rule — focus may move to the source box unless
+    /// the current first responder is a read-only text view with a non-empty
+    /// selection (the result pane with selected text).
+    @MainActor
+    func testMayFocusSourceExceptionRule() {
+        XCTAssertTrue(SourceFocusRegistry.mayFocusSource(firstResponder: nil),
+                      "no first responder → focus may move to the source box")
+        XCTAssertTrue(SourceFocusRegistry.mayFocusSource(firstResponder: NSView()),
+                      "a non-text first responder → focus may move")
+        let editable = NSTextView()
+        editable.isEditable = true
+        editable.string = "source"
+        editable.setSelectedRange(NSRange(location: 0, length: 3))
+        XCTAssertTrue(SourceFocusRegistry.mayFocusSource(firstResponder: editable),
+                      "the editable source box may (re)gain focus even with its own selection")
+        let readOnlyEmpty = NSTextView()
+        readOnlyEmpty.isEditable = false
+        readOnlyEmpty.string = "result"
+        XCTAssertTrue(SourceFocusRegistry.mayFocusSource(firstResponder: readOnlyEmpty),
+                      "a read-only result pane WITHOUT a selection → focus may move")
+        let readOnlySelected = NSTextView()
+        readOnlySelected.isEditable = false
+        readOnlySelected.string = "result"
+        readOnlySelected.setSelectedRange(NSRange(location: 0, length: 6))
+        XCTAssertFalse(SourceFocusRegistry.mayFocusSource(firstResponder: readOnlySelected),
+                       "a read-only result pane WITH a non-empty selection → focus must STAY on the result")
+    }
+
+    /// Issue #13: a focus request moves the first responder to the registered
+    /// source text view — unless the result pane currently holds a selection.
+    @MainActor
+    func testSourceFocusRegistryMovesFocusAndRespectsTheResultSelection() async {
+        let registry = SourceFocusRegistry()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        let source = NSTextView()
+        source.isEditable = true
+        source.string = "source"
+        let result = NSTextView()
+        result.isEditable = false
+        result.isSelectable = true
+        result.string = "result text"
+        window.contentView?.addSubview(source)
+        window.contentView?.addSubview(result)
+        registry.register(textView: source)
+
+        // Result pane focused with a non-empty selection → the request is skipped.
+        result.setSelectedRange(NSRange(location: 0, length: 6))
+        window.makeFirstResponder(result)
+        registry.requestFocus()
+        await drainMainQueue()
+        XCTAssertTrue(window.firstResponder === result,
+                      "a selected result must keep focus (Cmd+C/Cmd+V keep acting on it)")
+
+        // Result pane focused without a selection → focus moves to the source.
+        result.setSelectedRange(NSRange(location: 0, length: 0))
+        registry.requestFocus()
+        await drainMainQueue()
+        XCTAssertTrue(window.firstResponder === source,
+                      "without a result selection, focus returns to the source box")
+    }
+
+    /// Issue #13: a focus request made before the window content exists stays
+    /// pending and is performed when the source text view enters its window
+    /// (the freshly-opened-window case: the menu-bar request fires before the
+    /// window's content has been built).
+    @MainActor
+    func testSourceFocusRequestWaitsForTheWindowContent() async {
+        let registry = SourceFocusRegistry()
+        let source = NSTextView()
+        source.isEditable = true
+        source.string = "source"
+        // Registered while not yet in a window (window still being built).
+        registry.register(textView: source)
+        registry.requestFocus()
+        await drainMainQueue()
+        // No window yet → nothing focused, the request stays pending, no crash.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView?.addSubview(source)
+        // The text view entering its window re-registers (SourceFocusTextView
+        // does this via viewDidMoveToWindow; simulated here directly).
+        registry.register(textView: source)
+        XCTAssertTrue(window.firstResponder === source,
+                      "the pending request is performed as soon as the window exists")
+    }
+
+    /// Issue #13 source-level guard: the focus wiring really exists — the
+    /// source box registers as the focus target, the window's controls and
+    /// dropdowns request focus, the app delegate requests focus on open and on
+    /// menu-bar raise, and the Preferences window stays untouched.
+    func testSourceFocusIsWiredSourceGuard() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        let focus = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/SourceFocus.swift"), encoding: .utf8)
+        XCTAssertTrue(focus.contains("mayFocusSource") && focus.contains("selectedRange()") && focus.contains("isEditable"),
+                      "the registry must implement the result-selection exception rule")
+        XCTAssertTrue(focus.contains("makeFirstResponder"),
+                      "the registry must move the first responder to the source box")
+        let view = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/TranslatorView.swift"), encoding: .utf8)
+        XCTAssertEqual(view.components(separatedBy: "isFocusTarget: true").count - 1, 1,
+                       "exactly the source box must register as the focus target")
+        XCTAssertTrue(view.contains("SourceFocusTextView"),
+                      "the source box must use the window-attachment-reporting text view")
+        XCTAssertEqual(view.components(separatedBy: "refocusSource()").count - 1, 11,
+                       "Auto, Clear, Translate, swap, Copy, AI toggle, History sheet dismiss, onAppear and both language dropdowns must request focus (10 call sites + the helper definition)")
+        XCTAssertTrue(view.contains("private func refocusSource()") && view.contains("SourceFocusRegistry.shared.requestFocus()"),
+                      "the view's focus helper must forward to the SourceFocusRegistry")
+        let app = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/MacOSTranslatorApp.swift"), encoding: .utf8)
+        XCTAssertEqual(app.components(separatedBy: "SourceFocusRegistry.shared.requestFocus()").count - 1, 2,
+                       "the app delegate must request focus when the window is opened and when the menu bar icon raises it")
+        let prefsView = try String(contentsOf: dir.appendingPathComponent("../MacOSTranslator/PreferencesView.swift"), encoding: .utf8)
+        XCTAssertFalse(prefsView.contains("SourceFocusRegistry"),
+                       "the Preferences window must stay unchanged")
     }
 
 }

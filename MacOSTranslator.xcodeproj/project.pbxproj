@@ -53,6 +53,8 @@
 		B0000000000000000000113 /* AITranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000112 /* AITranslationService.swift */; };
 		B0000000000000000000114 /* AIPaneViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000114 /* AIPaneViewModel.swift */; };
 		B0000000000000000000115 /* AIPaneViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000114 /* AIPaneViewModel.swift */; };
+		B0000000000000000000116 /* SourceFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000116 /* SourceFocus.swift */; };
+		B0000000000000000000117 /* SourceFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000116 /* SourceFocus.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -114,6 +116,7 @@
 		A0000000000000000000110 /* AIProviderSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIProviderSettings.swift; sourceTree = "<group>"; };
 		A0000000000000000000112 /* AITranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AITranslationService.swift; sourceTree = "<group>"; };
 		A0000000000000000000114 /* AIPaneViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIPaneViewModel.swift; sourceTree = "<group>"; };
+		A0000000000000000000116 /* SourceFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceFocus.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -172,6 +175,7 @@
 				A0000000000000000000110 /* AIProviderSettings.swift */,
 				A0000000000000000000112 /* AITranslationService.swift */,
 				A0000000000000000000114 /* AIPaneViewModel.swift */,
+				A0000000000000000000116 /* SourceFocus.swift */,
 				A00000000000000000000C0 /* Assets.xcassets */,
 			);
 			path = MacOSTranslator;
@@ -314,6 +318,7 @@
 				B0000000000000000000110 /* AIProviderSettings.swift in Sources */,
 				B0000000000000000000112 /* AITranslationService.swift in Sources */,
 				B0000000000000000000114 /* AIPaneViewModel.swift in Sources */,
+				B0000000000000000000116 /* SourceFocus.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,6 +346,7 @@
 				B0000000000000000000111 /* AIProviderSettings.swift in Sources */,
 				B0000000000000000000113 /* AITranslationService.swift in Sources */,
 				B0000000000000000000115 /* AIPaneViewModel.swift in Sources */,
+				B0000000000000000000117 /* SourceFocus.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

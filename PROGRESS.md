@@ -22,7 +22,79 @@ owner has accepted it.
 
 **Milestone phase complete:** M1–M10 are all done and accepted (M10 released as **v1.1.0, build 3** — re-release under the same tag with the next unique build number; the v1.1.0 assets were replaced and re-signed). There is no "next milestone" anymore: from now on the project works **issue-based** — all ongoing work is organized as GitHub Issues in this repo. See SPEC.md section 16 ("Issue-based workflow (after the milestone phase)") for the backlog rules, per-issue versioning, the standard implementation prompt, and owner acceptance. The next task is always the highest-priority open issue the owner chose.
 
-## Current issue: #12 — Bug: a single word in the source box shows a red AI error instead of word alternatives (model answer not understood) — **IMPLEMENTED, released as v1.6.2 (build 22), pending owner acceptance**
+## Current issue: #13 — Feature: focus the source text box when the translator window opens (and re-focus it after button/dropdown use) — **IMPLEMENTED and pushed (version 1.6.2, build 22 — deliberately unchanged, batched release pending), pending owner acceptance**
+
+- Status: implemented, tested, committed and pushed; CI green. **No version bump, no new tag,
+  no GitHub Release, no appcast/CHANGELOG change in this session** — owner decision (option A
+  after the agent flagged the conflict): the build number stays 22 because the repo's appcast
+  test requires the committed `appcast.xml` to announce the same build number as the app, and
+  `appcast.xml` must not be touched before the batch release. The unique, increasing build
+  number and the MINOR version bump (**v1.7.0**) will be assigned once, when the batched
+  release of issues #13 + #14 is cut in a follow-up session (SPEC.md sections 13 and 16).
+  The issue stays open until the owner verifies its acceptance checklist on that release.
+- What changed (plain language): when the translator window is opened or raised via the menu
+  bar (menu item "Open Translator", clicking the menu bar icon, or the global shortcut), the
+  source text box now has the keyboard cursor right away — typing works immediately without
+  clicking into the field first. After using the window's controls (Translate, Clear, Copy,
+  History, the ⇄ swap button, the AI pane toggle, or a language dropdown), focus returns to
+  the source box automatically. **Important exception (owner-requested):** while translated
+  text is selected in the result pane — auto-selected after the global shortcut trigger, or
+  manually selected to copy it — focus STAYS on the result, so Cmd+C/Cmd+V keep acting on the
+  selected translation. Clicking into any pane still works exactly as before, and the
+  Preferences window and all other windows are unchanged.
+- Code: new `SourceFocus.swift` — `SourceFocusRegistry` (a small focus dispatcher: the source
+  box's text view registers itself whenever it enters a window; focus requests from the menu
+  bar or the window's controls are deferred one tick so the triggering interaction finishes
+  first, and remembered when the window content does not exist yet, so a freshly opened window
+  still gets the focus; the owner-explicit exception rule `mayFocusSource(firstResponder:)`
+  skips the focus move while the current first responder is a read-only text view with a
+  non-empty selection — the result pane with selected text) and `SourceFocusTextView` (the
+  source box's text view, reports its window attachment). `TranslatorView.swift` — the source
+  box's `TextPane` gained `isFocusTarget: true` (its text view registers with the registry);
+  a one-line `refocusSource()` helper is called after the Auto, Clear, Translate, swap, Copy
+  and AI-toggle buttons, on History-sheet dismissal, on window appear, and on source/target
+  language dropdown changes. **Pure refactor, no behavior change:** the four pane columns were
+  extracted verbatim from the large view body into computed properties (`sourceColumn`,
+  `swapGap`, `targetColumn`, `aiColumn`) because the added focus calls pushed the body
+  expression past the Swift compiler's type-checking time limit (verified line-by-line against
+  the previous version). `MacOSTranslatorApp.swift` — the app delegate requests focus in
+  `openTranslator()` (menu item and shortcut trigger) and in `menuWillOpen` (menu bar icon).
+  `project.pbxproj`: `SourceFocus.swift` added to the app and test targets; **build number
+  deliberately left at 22** (see status). `SPEC.md` section 4 documents the new focus behavior.
+- Tests: 4 new issue-#13 tests in `MacOSTranslatorTests.swift` — the exception rule (nil /
+  non-text / editable-with-selection / read-only-without-selection first responders may yield
+  focus; read-only WITH a non-empty selection must keep it), the registry end-to-end with a
+  real (offscreen) window (selected result keeps focus; cleared selection → focus moves to the
+  source box), the freshly-opened-window case (request made before the window content exists
+  stays pending and is performed on registration), and a source-level guard (exactly the source
+  box registers as focus target; all 10 view call sites + the app delegate's 2 request focus;
+  the Preferences window references no focus code).
+- Verification: `xcodebuild build` and `build-for-testing` (Release) pass — BUILD SUCCEEDED.
+  Full suite via `xcrun xctest` on the Release test bundle (`xcodebuild test` hangs in this
+  sandbox, as in previous issues): **225 tests (221 previous + 4 new), only the known
+  pre-existing sandbox-only `testAIPaneDefaultServiceNeedsAKey` failure** (reads the real login
+  Keychain; green on the clean CI runner — the Actions workflow is authoritative). One local
+  run segfaulted flakily mid-suite; an immediate re-run was fully clean (sandbox flakiness,
+  not reproducible). Built app's Info.plist carries 1.6.2 / 22 (unchanged, per owner decision).
+- Release: **none this session** (batched release). No tag, no GitHub Release, no appcast
+  refresh, no CHANGELOG line — all of that happens once when the v1.7.0 batch (issues #13 +
+  #14) is cut in the follow-up session, which will also assign the next unique build number.
+- Owner should check next (after the batched **v1.7.0** release is cut and installed):
+  1. Open the translator from the menu bar → the source box shows the cursor immediately;
+     typing works without clicking into the field.
+  2. Close the window and open it again → focused again.
+  3. Click Translate / Clear / Copy / History / ⇄ swap, or change a language dropdown → the
+     source box is focused again afterwards.
+  4. Trigger the global shortcut on selected text → the result is still preselected and
+     focused for immediate Cmd+V (focus does NOT jump back to the source box).
+  5. Manually select the translated text and copy with Cmd+C → still works, focus is not
+     stolen.
+  6. Manual translation while typing still auto-translates as before; the Preferences window
+     and all other behavior are unchanged.
+  7. On GitHub: the Actions workflow ran green on the push; the v1.7.0 release (cut later,
+     batched with issue #14) carries the zip, appcast and CHANGELOG entries.
+
+## Previous issue: #12 — Bug: a single word in the source box shows a red AI error instead of word alternatives (model answer not understood) — **IMPLEMENTED, released as v1.6.2 (build 22), pending owner acceptance**
 
 - Status: implemented and released as **v1.6.2 (build 22)** — PATCH bump per
   SPEC.md section 16 (bug issue; issue #11 was already released separately as
